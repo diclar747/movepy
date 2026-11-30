@@ -10,7 +10,7 @@ Un solo servicio (imagen `Dockerfile` en la raíz) que sirve:
 Al arrancar aplica las migraciones pendientes (`scripts/db-migrate.mjs`) y después inicia `node dist/main.js`. La base de producción arranca vacía: sin cuentas demo ni conductores de prueba.
 
 ## Requisitos
-- **PostgreSQL 15 o superior con PostGIS** (extensiones `postgis` y `pgcrypto`). La primera migración ejecuta `CREATE EXTENSION`; si el usuario de la base no es superusuario, crear antes las dos extensiones.
+- **PostgreSQL 13 o superior.** PostGIS es opcional: si el servidor no lo tiene (hosting compartido como cd.com.py), `scripts/db-migrate.mjs` aplica `database/compat/postgis-lite.sql`, que crea dentro de la base de MovePy el tipo `geography` y las funciones que usa la app (ST_MakePoint, ST_X/ST_Y, ST_Distance, ST_DWithin, ST_Project, ST_GeogFromText) con cálculo esférico. No instala nada en el servidor ni toca otras bases. La batería E2E pasa igual en ambos modos (`DB_POSTGIS=off` fuerza el modo compatible para probar).
 - **HTTPS** en el dominio: lo exigen la instalación de la PWA, las notificaciones push, el GPS del teléfono y los webhooks de WinSap.
 - **Volumen persistente** montado en `/app/.data/uploads` (documentos de conductores, comprobantes de recarga y de retiros).
 - El proxy debe permitir WebSocket (`/socket.io`).
@@ -25,6 +25,7 @@ Nunca subir valores reales al repositorio: se cargan en el panel del servidor.
 | `PORT` | `3000` |
 | `DATABASE_URL` | `postgresql://usuario:clave@host:5432/movepy` |
 | `PG_POOL_MAX` | `10` |
+| `DATABASE_HOST` | solo si el host guardado en `DATABASE_URL` no sirve dentro del contenedor (en cd.com.py: `postgres`) |
 | `JWT_ACCESS_SECRET`, `OTP_SECRET`, `WINSAP_WEBHOOK_KEY` | secretos largos y distintos (`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`) |
 | `WEB_ORIGIN` | `https://<dominio>` |
 | `PUBLIC_BASE_URL` | `https://<dominio>` (webhooks y retorno de pagos WinSap) |
@@ -61,3 +62,8 @@ Levanta PostGIS 16 y la app, con volúmenes para la base y los archivos subidos.
 1. Abrir `https://<dominio>/admin/` con un teléfono de `BOOTSTRAP_ADMIN_PHONES`: llega el código por WhatsApp y la cuenta queda como admin.
 2. Revisar en el panel tarifas, comisión y medios de pago.
 3. Los conductores se registran desde la landing o `/conductor/` y se aprueban en **Conductores** y **Verificación**.
+
+## cd.com.py (estado actual)
+- App **MovePy** · Node.js · dominio movepy.cd.com.py · despliegue desde GitHub `diclar747/movepy` rama `main` (botón *Volver a desplegar*). El panel ejecuta `npm install`, `npm run build` y arranca `APP_ENTRY=server.js`.
+- Base `cd_movepy` (PostgreSQL sin PostGIS) conectada con *Conectar a una aplicación*: el panel guarda `DATABASE_URL` con host `localhost`; `DATABASE_HOST=postgres` lo corrige sin editar la URL que tiene la contraseña.
+- Las claves (`JWT_ACCESS_SECRET`, `OTP_SECRET`, `WINSAP_WEBHOOK_KEY`, claves WinSap, `VAPID_PRIVATE_KEY`, `TOPUP_BANK_ALIAS`, `TOPUP_BANK_HOLDER`) se cargan a mano en *Variables de entorno*; los valores están en el archivo local `.env.produccion` (no versionado).

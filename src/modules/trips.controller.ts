@@ -93,9 +93,10 @@ export class TripsController {
    */
   private async settle(db: Db, t: any) {
     const gps = await this.db.one(
-      `SELECT count(*)::int AS points,
-              COALESCE(ST_Length(ST_MakeLine(position::geometry ORDER BY recorded_at)::geography), 0)::float AS meters
-       FROM trip_location_points WHERE trip_id = $1`, [t.id], db,
+      // Suma de tramos entre puntos consecutivos (igual que el largo de la línea): funciona con PostGIS o con la capa compatible.
+      `SELECT count(*)::int AS points, COALESCE(sum(ST_Distance(prev, position)), 0)::float AS meters
+       FROM (SELECT position, lag(position) OVER (ORDER BY recorded_at, id) AS prev
+             FROM trip_location_points WHERE trip_id = $1) s`, [t.id], db,
     );
     const rate = await this.settings.num('commission_percent', 15);
     const commission = Math.round((t.fare * rate) / 100);

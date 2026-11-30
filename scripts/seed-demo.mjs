@@ -162,7 +162,7 @@ try {
              ON CONFLICT (vehicle_id) DO UPDATE SET price_per_km = EXCLUDED.price_per_km`, [d.id, v.id, ppk, min, pickup]);
     const pos = { lat: CENTER.lat + f.pos[0], lng: CENTER.lng + f.pos[1] };
     // Carlos arranca desconectado: se conecta desde su app (acepta la declaración B al hacerlo).
-    await q(`INSERT INTO driver_locations(driver_id, vehicle_id, position, is_online, updated_at) VALUES ($1,$2,$3::geography, $4, now())
+    await q(`INSERT INTO driver_locations(driver_id, vehicle_id, position, is_online, updated_at) VALUES ($1,$2,ST_GeogFromText($3), $4, now())
              ON CONFLICT (driver_id) DO UPDATE SET position = EXCLUDED.position, is_online = EXCLUDED.is_online, updated_at = now()`, [d.id, v.id, point(pos), !isCarlos]);
     drivers.push({ ...f, uid, id: d.id, vehicleId: v.id, category });
   }
@@ -202,7 +202,7 @@ try {
       const at = (s) => new Date(start.getTime() + s * 1000);
       const snapshot = { options: [{ optionId: drv.vehicleId, driverId: drv.id, vehicleId: drv.vehicleId, fare: amount, currency: 'PYG' }] };
       const fq = await one(`INSERT INTO fare_quotes(passenger_id, vehicle_category, origin, destination, distance_m, duration_s, route_snapshot, fare_amount, pricing_snapshot, expires_at, created_at)
-                            VALUES ($1,$2,$3::geography,$4::geography,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+                            VALUES ($1,$2,ST_GeogFromText($3),ST_GeogFromText($4),$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
         [rider.id, drv.category, point(o), point(dest), distance, duration, JSON.stringify({ provider: 'seed', origin: o, destination: dest, distanceM: distance, durationS: duration }), amount, JSON.stringify(snapshot), at(300), at(0)]);
       const isCancelled = rand() < 0.08;
       const viaWinsap = rand() < 0.45;
