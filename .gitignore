@@ -1,5 +1,7 @@
 node_modules/
-dist/
+# dist/ se versiona compilado para hostings que no compilan (cd.com.py); sin mapas ni tipos
+dist/**/*.map
+dist/**/*.d.ts
 .data/
 .env
 .env.*

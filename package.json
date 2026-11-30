@@ -12,7 +12,7 @@
     "db:migrate": "node scripts/db-migrate.mjs",
     "start:dev": "nest start --watch",
     "build": "nest build",
-    "start": "node dist/main.js",
+    "start": "node server.js",
     "start:prod": "node scripts/db-migrate.mjs && node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:e2e": "node scripts/e2e.mjs",
@@ -50,5 +50,6 @@
   },
   "engines": {
     "node": ">=20.12"
-  }
+  },
+  "main": "server.js"
 }
