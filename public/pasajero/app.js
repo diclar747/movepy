@@ -1,6 +1,6 @@
 // MovePy · App del pasajero (módulo ES, sin bundler). Construida sobre /shared/movepy.js.
 import {
-  DEMO, CENTER, PLACES, gs, km, mins, time, dateTime, initials, esc, $, $$, sleep, icon, logo, toast,
+  DEMO, IS_DEMO, CENTER, PLACES, gs, km, mins, time, dateTime, initials, esc, $, $$, sleep, icon, logo, toast,
   createSession, createApi, connectSocket, createMap, vehicleMarker, pinMarker, dotMarker, badge,
   searchPlaces, reversePlace, placeDetails, myLocation, PLACE_ICON, routeGeometry,
   relTime, enablePush, resumePush, pushPermission,
@@ -213,24 +213,24 @@ function renderLogin(step = 'phone', ctx = {}) {
 }
 function phoneStep() {
   return `<h2>Ingresá con tu celular</h2>
-    <p class="lead">Te enviamos un código por SMS para verificar tu número.</p>
+    <p class="lead">Te enviamos un código por WhatsApp para verificar tu número.</p>
     <form id="phoneForm" class="stack" novalidate>
       <div class="input-group phone-input"><span class="addon"><span class="flag"><i></i><i></i><i></i></span>+595</span>
         <input class="input" id="phoneIn" inputmode="tel" autocomplete="tel-national" placeholder="981 123 456" maxlength="14" aria-label="Número de celular"></div>
       <button class="btn primary lg block" type="submit" id="phoneBtn" data-busy="Enviando código…">Continuar ${icon('arrow-right', 18)}</button>
     </form>
-    <div class="or">o probá la app al instante</div>
+    ${IS_DEMO ? `<div class="or">o probá la app al instante</div>
     <button class="demo-btn" data-act="demo-login" data-busy="Entrando…">
       <span class="avatar">${initials(DEMO.passenger.name)}</span>
       <span class="grow"><b>Entrar con la cuenta demo</b><small>${esc(DEMO.passenger.name)} · ${fmtPhone(DEMO.passenger.phone)}</small></span>
       <span class="go">${icon('arrow-right', 18)}</span>
-    </button>
+    </button>` : ''}
     <p class="legal">Al ingresar te vamos a pedir que leas y aceptes los Términos y Condiciones.</p>`;
 }
 function otpStep({ phone, devCode }) {
   return `<button class="link-btn" data-act="login-back" style="margin:-6px 0 6px -6px">${icon('arrow-left', 16)} Cambiar número</button>
     <h2>Ingresá el código</h2>
-    <p class="lead">Lo enviamos por SMS al <b class="ink2">${esc(fmtPhone(phone))}</b></p>
+    <p class="lead">Lo enviamos por WhatsApp al <b class="ink2">${esc(fmtPhone(phone))}</b></p>
     ${devCode ? `<div class="dev-code">${icon('sparkles', 16)}<span>Código de prueba: <b>${esc(devCode)}</b></span></div>` : ''}
     <div class="otp" id="otp" data-phone="${esc(phone)}">${'<input inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Dígito">'.repeat(6)}</div>
     <button class="btn primary lg block" style="margin-top:16px" data-act="verify" id="verifyBtn" data-busy="Verificando…">Verificar y entrar</button>
@@ -1341,7 +1341,7 @@ async function loadProfile(editing = false) {
         <div class="p-row"><span class="icon-tile">${icon('lock', 18)}</span><div class="grow"><small>Privacidad</small><b>Tu ubicación solo se comparte durante el viaje</b></div></div>
       </div>
       <button class="btn danger-soft lg block" data-act="logout" data-busy="Cerrando sesión…">${icon('logout', 18)} Cerrar sesión</button>
-      <div class="app-foot">${logo(24)}<span>MovePy · Paraguay · v0.1 demo</span></div>
+      <div class="app-foot">${logo(24)}<span>MovePy · Paraguay · v0.1${IS_DEMO ? ' demo' : ''}</span></div>
     </div></div>`;
   if (editing) $('#firstIn')?.focus();
   renderContacts();

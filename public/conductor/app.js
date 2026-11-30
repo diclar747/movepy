@@ -1,7 +1,7 @@
 // MovePy Conductor — app web móvil del conductor (módulo ES, sin bundler).
 // Se apoya en /shared/movepy.js (API, sesión, socket, mapa, íconos, formato, archivos privados y push).
 import {
-  DEMO, PLACES, gs, km, mins, dateTime, date, initials, esc, relTime, $, $$, icon as baseIcon, vehicleIcon, logo, toast,
+  DEMO, IS_DEMO, PLACES, gs, km, mins, dateTime, date, initials, esc, relTime, $, $$, icon as baseIcon, vehicleIcon, logo, toast,
   createSession, createApi, connectSocket, createMap, vehicleMarker, pinMarker, routeLine, badge, STATUS_ES,
   uploadFile, privateFileUrl, enablePush, resumePush, pushPermission,
 } from '/shared/movepy.js';
@@ -35,8 +35,11 @@ const root = $('#app');
 
 const PREFS_KEY = 'movepy:conductor:prefs';
 const prefs = (() => {
-  const base = { sim: true, realGps: false, vehicleId: null, pushDismissed: false };
-  try { return { ...base, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { return base; }
+  const base = { sim: IS_DEMO, realGps: !IS_DEMO, vehicleId: null, pushDismissed: false };
+  let p; try { p = { ...base, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') }; } catch { p = { ...base }; }
+  // Fuera de demo siempre GPS real y sin simulación.
+  if (!IS_DEMO) { p.sim = false; p.realGps = true; }
+  return p;
 })();
 const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* sin almacenamiento */ } };
 
@@ -258,8 +261,8 @@ function phoneStepHtml() {
   return `
     <h2>${reg ? 'Registrate como conductor' : 'Ingresá a tu cuenta'}</h2>
     ${reg ? `<div class="dv-callout brand">${icon('shield', 18)}<span>Registrate como conductor: verificamos tu identidad y tu vehículo antes de tu primer viaje.</span></div>`
-      : '<p class="muted small">Te enviamos un código por SMS para verificar tu número.</p>'}
-    ${reg ? '' : `<button class="dv-demo" id="demoLogin" type="button">
+      : '<p class="muted small">Te enviamos un código por WhatsApp para verificar tu número.</p>'}
+    ${reg || !IS_DEMO ? '' : `<button class="dv-demo" id="demoLogin" type="button">
       <div class="avatar">${initials(DEMO.driver.name)}</div>
       <div class="grow">
         <div class="dv-demo-t">Entrar con la cuenta demo · ${esc(DEMO.driver.name)}</div>
@@ -282,7 +285,7 @@ function phoneStepHtml() {
       </label>
       <button class="btn primary lg block" type="submit">${reg ? 'Crear mi cuenta' : 'Recibir código'} ${icon('arrow-right', 18)}</button>
     </form>
-    ${reg ? `<button class="btn ghost sm block" id="demoLink" type="button">¿Solo querés probar? Entrá con la cuenta demo</button>` : ''}
+    ${reg && IS_DEMO ? `<button class="btn ghost sm block" id="demoLink" type="button">¿Solo querés probar? Entrá con la cuenta demo</button>` : ''}
     <p class="dv-legal">Al ingresar vas a revisar y aceptar los Términos y Condiciones y la Declaración del conductor independiente.</p>`;
 }
 
@@ -317,7 +320,7 @@ function otpStepHtml({ phone, devCode }) {
   return `
     <button class="btn ghost sm dv-back" id="back" type="button">${icon('arrow-left', 16)} Cambiar número</button>
     <h2>Ingresá el código</h2>
-    <p class="muted small">Lo enviamos por SMS al <b class="dv-ink">${esc(fmtPhone(phone))}</b></p>
+    <p class="muted small">Lo enviamos por WhatsApp al <b class="dv-ink">${esc(fmtPhone(phone))}</b></p>
     ${devCode ? `<div class="dv-devcode">${icon('sparkles', 16)}<span>Código de prueba</span><b class="mono">${esc(devCode)}</b><em>completado automáticamente</em></div>` : ''}
     ${otpBoxes('otp')}
     <button class="btn primary lg block" id="verify" type="button">Verificar y entrar</button>
@@ -965,7 +968,7 @@ function pushBannerHtml() {
 function idleSheetHtml() {
   if (!S.me) return '';
   const v = vehicle();
-  const gpsChip = `<button class="dv-gps-chip ${prefs.realGps ? 'on' : ''}" id="gpsChip" type="button">${icon(prefs.realGps ? 'nav' : 'pin', 14)} ${prefs.realGps ? 'GPS del dispositivo' : 'Ubicación demo'}</button>`;
+  const gpsChip = !IS_DEMO ? '' : `<button class="dv-gps-chip ${prefs.realGps ? 'on' : ''}" id="gpsChip" type="button">${icon(prefs.realGps ? 'nav' : 'pin', 14)} ${prefs.realGps ? 'GPS del dispositivo' : 'Ubicación demo'}</button>`;
   const vehChip = v ? `<button class="dv-veh-chip" id="vehChip" type="button">${vehicleIcon(v.category, 16)}<span>${esc(v.make)} ${esc(v.model)} · <b>${esc(v.plate_number)}</b></span>${icon('chevron-down', 14)}</button>` : '';
   if (!S.online) {
     if (!v) {
@@ -1215,11 +1218,11 @@ function renderTrip(top, sheet) {
     </div>
     ${t.status === 'driver_arrived' ? `<div class="dv-pin-hint">${icon('lock', 18)}<span>Para iniciar, pedile a <b>${esc(t.passenger)}</b> el <b>PIN de 4 dígitos</b> que ve en su app.</span></div>` : ''}
     ${routeHtml(placeOf(t.pickup), placeOf(t.destination), st.target)}
-    <div class="dv-sim ${prefs.sim ? 'on' : ''}">
+    ${IS_DEMO ? `<div class="dv-sim ${prefs.sim ? 'on' : ''}">
       <div class="dv-sim-ic">${icon('sparkles', 18)}</div>
       <div class="grow"><div class="dv-sim-t">Modo demo · simular GPS</div><div class="dv-sim-s" id="simState">${simStateText(simLeg)}</div></div>
       <button class="switch ${prefs.sim ? 'on' : ''}" id="simSwitch" type="button" role="switch" aria-checked="${prefs.sim}" aria-label="Simular GPS"></button>
-    </div>
+    </div>` : ''}
     </div>
     <div class="dv-trip-foot">
       <button class="btn ${st.tone} lg block dv-cta" id="cta" type="button">${icon(st.ic, 21)} ${st.cta}</button>
@@ -1228,7 +1231,7 @@ function renderTrip(top, sheet) {
   </div>`;
   $('#cta').addEventListener('click', (e) => tripAction(e.currentTarget));
   $('#cancelTrip')?.addEventListener('click', openCancel);
-  $('#simSwitch').addEventListener('click', () => {
+  $('#simSwitch')?.addEventListener('click', () => {
     prefs.sim = !prefs.sim; savePrefs();
     if (prefs.sim) maybeRunSim(); else stopSim();
     renderHome();
@@ -1695,7 +1698,7 @@ function openAddBank() {
         });
       });
     } else {
-      sheet.innerHTML = `${sheetHead('shield', 'Confirmá que sos vos', `Te enviamos un código por SMS al ${esc(fmtPhone(session.get()?.phone || ''))}. Es una protección extra para tu dinero.`)}
+      sheet.innerHTML = `${sheetHead('shield', 'Confirmá que sos vos', `Te enviamos un código por WhatsApp al ${esc(fmtPhone(session.get()?.phone || ''))}. Es una protección extra para tu dinero.`)}
         <div class="dv-bank-sum"><div class="icon-tile">${icon('bank', 19)}</div><div class="grow"><div class="strong">${esc(data.bankName)}</div><div class="xs muted">${esc(ACCOUNT_TYPES[data.accountType])} · •••• ${esc(data.accountNumber.slice(-4))} · ${esc(data.holderName)}</div></div></div>
         ${otpDev ? `<div class="dv-devcode">${icon('sparkles', 16)}<span>Código de prueba</span><b class="mono">${esc(otpDev)}</b><em>completado automáticamente</em></div>` : ''}
         ${otpBoxes('bankOtp')}
@@ -2275,8 +2278,8 @@ function renderProfile() {
         <button class="list-item dv-link" data-go="trips" type="button"><div class="icon-tile">${icon('history', 19)}</div><div class="grow"><div class="strong">Historial y recibos</div><div class="xs muted">Tus viajes con comisión y ganancia</div></div>${icon('chevron-right', 18)}</button>
       </div>
       <div class="card dv-menu">
-        <div class="list-item"><div class="icon-tile">${icon('nav', 19)}</div><div class="grow"><div class="strong">Usar GPS del dispositivo</div><div class="xs muted">Apagado: usamos una ubicación demo en Asunción</div></div><button class="switch ${prefs.realGps ? 'on' : ''}" id="pGps" type="button" role="switch" aria-checked="${prefs.realGps}" aria-label="Usar GPS del dispositivo"></button></div>
-        <div class="list-item"><div class="icon-tile">${icon('sparkles', 19)}</div><div class="grow"><div class="strong">Modo demo · simular GPS</div><div class="xs muted">Durante un viaje, el auto avanza solo por la ruta</div></div><button class="switch ${prefs.sim ? 'on' : ''}" id="pSim" type="button" role="switch" aria-checked="${prefs.sim}" aria-label="Simular GPS en viajes"></button></div>
+        ${IS_DEMO ? `<div class="list-item"><div class="icon-tile">${icon('nav', 19)}</div><div class="grow"><div class="strong">Usar GPS del dispositivo</div><div class="xs muted">Apagado: usamos una ubicación demo en Asunción</div></div><button class="switch ${prefs.realGps ? 'on' : ''}" id="pGps" type="button" role="switch" aria-checked="${prefs.realGps}" aria-label="Usar GPS del dispositivo"></button></div>
+        <div class="list-item"><div class="icon-tile">${icon('sparkles', 19)}</div><div class="grow"><div class="strong">Modo demo · simular GPS</div><div class="xs muted">Durante un viaje, el auto avanza solo por la ruta</div></div><button class="switch ${prefs.sim ? 'on' : ''}" id="pSim" type="button" role="switch" aria-checked="${prefs.sim}" aria-label="Simular GPS en viajes"></button></div>` : ''}
       </div>
       ${themeCard()}
       <div class="card dv-menu">
@@ -2292,8 +2295,8 @@ function renderProfile() {
     toast(r.devices ? `Enviamos una notificación de prueba a ${r.devices} ${r.devices === 1 ? 'dispositivo' : 'dispositivos'}` : 'La prueba quedó en tu bandeja. Este dispositivo no tiene push activas.', r.devices ? 'success' : 'brand');
     bumpInbox();
   }));
-  $('#pGps').addEventListener('click', () => { setRealGps(!prefs.realGps); renderProfile(); });
-  $('#pSim').addEventListener('click', () => { prefs.sim = !prefs.sim; savePrefs(); renderProfile(); toast(prefs.sim ? 'Simulación de GPS activada para los viajes' : 'Simulación de GPS desactivada'); });
+  $('#pGps')?.addEventListener('click', () => { setRealGps(!prefs.realGps); renderProfile(); });
+  $('#pSim')?.addEventListener('click', () => { prefs.sim = !prefs.sim; savePrefs(); renderProfile(); toast(prefs.sim ? 'Simulación de GPS activada para los viajes' : 'Simulación de GPS desactivada'); });
   $$('[data-go]', el).forEach((b) => b.addEventListener('click', () => {
     const g = b.dataset.go;
     if (g === 'vehicle') { S.veh = { mode: 'list', id: null, step: 0 }; setTab('vehicle'); }

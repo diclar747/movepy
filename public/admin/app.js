@@ -1,6 +1,6 @@
 // MovePy · Panel Super Admin (módulo ES sobre /shared/movepy.js, sin bundler).
 import {
-  DEMO, CENTER, gs, km, dateTime, relTime, date, time, initials, esc, $, $$, sleep, icon, logo, toast,
+  DEMO, IS_DEMO, CENTER, gs, km, dateTime, relTime, date, time, initials, esc, $, $$, sleep, icon, logo, toast,
   createSession, createApi, connectSocket, createMap, vehicleMarker, badge, STATUS_ES,
   privateFileUrl, uploadFile, enablePush, resumePush, pushPermission,
 } from '/shared/movepy.js';
@@ -134,7 +134,7 @@ function renderPhoneStep(error = '', phone = '') {
   const card = $('#login-card');
   card.innerHTML = `
     <h2>Iniciá sesión</h2>
-    <p class="lead">Ingresá tu número para recibir un código de acceso por SMS.</p>
+    <p class="lead">Ingresá tu número para recibir un código de acceso por WhatsApp.</p>
     ${error ? `<div class="error">${ic('alert', 18)}<span>${esc(error)}</span></div>` : ''}
     <form id="phone-form" class="stack" style="--gap:14px">
       <label class="field"><span>Número de teléfono</span>
@@ -142,12 +142,12 @@ function renderPhoneStep(error = '', phone = '') {
       </label>
       <button class="btn primary lg block" type="submit">Recibir código ${ic('arrow-right', 18)}</button>
     </form>
-    <div class="or">o</div>
+    ${IS_DEMO ? `<div class="or">o</div>
     <button class="demo-btn" id="demo-btn" type="button">
       ${avatar(DEMO.admin.name)}
       <div><div class="t1">Entrar con la cuenta demo</div><div class="t2">${esc(DEMO.admin.name)} (${esc(DEMO.admin.role)})</div></div>
       <span class="go">${ic('arrow-right', 20)}</span>
-    </button>
+    </button>` : ''}
     <p class="legal">Solo cuentas con rol Admin u Operador. Todas las acciones quedan registradas en auditoría.</p>`;
   $('#phone-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -155,7 +155,7 @@ function renderPhoneStep(error = '', phone = '') {
     if (digits.length < 8) return renderPhoneStep('Ingresá un número de teléfono válido.', $('#phone').value);
     await startOtp(`+595${digits}`, e.submitter);
   };
-  $('#demo-btn').onclick = (e) => startOtp(DEMO.admin.phone, e.currentTarget, true);
+  if ($('#demo-btn')) $('#demo-btn').onclick = (e) => startOtp(DEMO.admin.phone, e.currentTarget, true);
   setTimeout(() => $('#phone')?.focus(), 50);
 }
 

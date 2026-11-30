@@ -1,6 +1,10 @@
 // MovePy — utilidades compartidas por las apps demo (módulo ES, sin bundler).
 // Requiere en la página: /socket.io/socket.io.js (window.io) y Leaflet (window.L) si usa mapa.
 
+// ---------- modo de la instancia (/v1/health/mode.js) ----------
+/** true solo en instancias de demostración: cuentas demo, GPS simulado y código de acceso en pantalla. */
+export const IS_DEMO = !!(typeof window !== 'undefined' && window.MOVEPY_MODE && window.MOVEPY_MODE.demo);
+
 // ---------- datos demo ----------
 export const DEMO = {
   admin: { phone: '+595981000001', name: 'Sofía Giménez', role: 'Super Admin' },
@@ -199,7 +203,7 @@ export function createApi(session, { onLogout } = {}) {
     post: (p, b) => request('POST', p, b ?? {}),
     put: (p, b) => request('PUT', p, b ?? {}),
     del: (p) => request('DELETE', p),
-    /** Paso 1 del login: pide OTP. En desarrollo el backend devuelve `devCode`. */
+    /** Paso 1 del login: pide el código (llega por WhatsApp). En demo el backend devuelve `devCode`. */
     requestOtp: (phone, firstName) => request('POST', '/auth/register', { phone, ...(firstName ? { firstName } : {}) }),
     /** Paso 2: valida OTP y guarda la sesión. */
     async verifyOtp(phone, code) {

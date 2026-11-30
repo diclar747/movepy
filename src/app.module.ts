@@ -26,6 +26,7 @@ import { PAYMENT_PROVIDER } from './modules/payments/payment-provider';
 import { PaymentsService } from './modules/payments/payments.service';
 import { WinsaMockProvider } from './modules/payments/winsa.provider';
 import { WinsapClient } from './modules/payments/winsap.client';
+import { WhatsappService } from './common/whatsapp.service';
 import { WinsapReconciler } from './modules/payments/winsap.reconciler';
 import { PlacesController, PlacesService } from './modules/places.controller';
 import { AdminLeadsController, PublicController } from './modules/public.controller';
@@ -49,7 +50,7 @@ import { WalletService } from './modules/wallet.service';
   providers: [
     DbService, SettingsService, AuditService, AuthResolver, MapsService, NotificationsService, EventsGateway, LedgerService,
     DispatchService, PaymentsService, BookingsService, AuthService, DemoFleetService, PlacesService, LegalService,
-    UploadsService, WalletService, WinsapClient, WinsapReconciler, VerificationService, PayoutsService,
+    UploadsService, WalletService, WinsapClient, WhatsappService, WinsapReconciler, VerificationService, PayoutsService,
     { provide: APP_GUARD, useClass: AuthGuard },
     // Pasarela simulada (método "simulated"); en producción queda deshabilitada por BookingsService.
     WinsaMockProvider,

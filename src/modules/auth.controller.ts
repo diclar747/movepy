@@ -7,6 +7,7 @@ import { IsEmail, IsOptional, IsString, Length, Matches } from 'class-validator'
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { AuthUser, CurrentUser, Public } from '../common/auth';
 import { DbService } from '../common/db.service';
+import { WhatsappService } from '../common/whatsapp.service';
 
 const PHONE = /^\+\d{8,15}$/;
 const OTP_TTL_S = 300;
@@ -15,6 +16,12 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_MAX_PER_WINDOW = Number(process.env.OTP_MAX_PER_WINDOW ?? 3);
 const OTP_WINDOW_MIN = 10;
 const REFRESH_TTL_DAYS = 30;
+/**
+ * Canal del código: WhatsApp (WinSap) en producción. En desarrollo no se envía nada salvo OTP_WHATSAPP=true,
+ * para no escribirle a los números ficticios de las cuentas demo.
+ */
+const otpByWhatsapp = (wa: WhatsappService) =>
+  wa.enabled && (process.env.OTP_WHATSAPP === 'true' || (process.env.NODE_ENV === 'production' && process.env.OTP_WHATSAPP !== 'false'));
 
 class RegisterDto {
   @Matches(PHONE, { message: 'phone debe estar en formato E.164, ej. +595981123456' }) phone!: string;
@@ -38,7 +45,29 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger('Auth');
-  constructor(private readonly db: DbService, private readonly jwt: JwtService) {}
+  constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly wa: WhatsappService) {}
+
+  /** Guarda el código (solo su hash) y lo envía por WhatsApp. Si el envío falla, se descarta para permitir reintentar. */
+  private async issueOtp(phone: string, text: (code: string) => string) {
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const row = await this.db.one(
+      `INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now() + ($3 || ' seconds')::interval) RETURNING id`,
+      [phone, this.otpHash(phone, code), OTP_TTL_S],
+    );
+    let channel: 'whatsapp' | 'none' = 'none';
+    if (otpByWhatsapp(this.wa)) {
+      try {
+        await this.wa.sendText(phone, text(code));
+        channel = 'whatsapp';
+      } catch (e) {
+        await this.db.pool.query('DELETE FROM otp_codes WHERE id = $1', [row.id]);
+        throw e;
+      }
+    }
+    const echo = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_ECHO === 'true';
+    if (echo) this.logger.log(`OTP ${phone}: ${code}`);
+    return { channel, ...(echo ? { devCode: code } : {}) };
+  }
 
   private otpHash(phone: string, code: string) {
     return createHmac('sha256', process.env.OTP_SECRET ?? 'dev').update(`${phone}:${code}`).digest('hex');
@@ -63,15 +92,11 @@ export class AuthService {
       }
       return created;
     });
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.db.pool.query(
-      `INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now() + ($3 || ' seconds')::interval)`,
-      [dto.phone, this.otpHash(dto.phone, code), OTP_TTL_S],
-    );
-    // Aquí iría el envío por SMS (docs/02). En desarrollo se devuelve el código.
-    const echo = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_ECHO === 'true';
-    if (echo) this.logger.log(`OTP ${dto.phone}: ${code}`);
-    return { isNewUser: isNew, otpExpiresInS: OTP_TTL_S, ...(echo ? { devCode: code } : {}) };
+    const sent = await this.issueOtp(dto.phone, (code) =>
+      `*${code}* es tu código de acceso a MovePy. Vence en ${OTP_TTL_S / 60} minutos.
+
+No lo compartas con nadie: MovePy nunca te lo va a pedir.`);
+    return { isNewUser: isNew, otpExpiresInS: OTP_TTL_S, ...sent };
   }
 
   async verify(dto: VerifyDto) {
@@ -111,13 +136,11 @@ export class AuthService {
       `SELECT count(*)::int AS n FROM otp_codes WHERE phone = $1 AND created_at > now() - ($2 || ' minutes')::interval`, [phone, OTP_WINDOW_MIN],
     );
     if (recent.n >= OTP_MAX_PER_WINDOW) throw new HttpException('Demasiados códigos solicitados; intente más tarde', HttpStatus.TOO_MANY_REQUESTS);
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await this.db.pool.query(
-      `INSERT INTO otp_codes(phone, code_hash, expires_at) VALUES ($1,$2, now() + ($3 || ' seconds')::interval)`, [phone, this.otpHash(phone, code), OTP_TTL_S],
-    );
-    const echo = process.env.NODE_ENV !== 'production' && process.env.OTP_DEV_ECHO === 'true';
-    if (echo) this.logger.log(`OTP de confirmación ${phone}: ${code}`);
-    return { sent: true, otpExpiresInS: OTP_TTL_S, ...(echo ? { devCode: code } : {}) };
+    const sent = await this.issueOtp(phone, (code) =>
+      `*${code}* es tu código para confirmar un cambio en tu cuenta bancaria de MovePy. Vence en ${OTP_TTL_S / 60} minutos.
+
+Si no fuiste vos, no lo compartas y escribinos.`);
+    return { sent: true, otpExpiresInS: OTP_TTL_S, ...sent };
   }
 
   async consumeStepUp(phone: string, code: string) {

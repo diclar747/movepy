@@ -65,9 +65,11 @@ Apps: `/pasajero/`, `/conductor/`, `/admin/`, y `/demo.html` (pasajera y conduct
 - Pasajero, Conductor y Admin son PWA instalables (manifiesto e íconos propios, funcionan sin conexión). Al abrir cada app aparece el aviso para instalarla y, con la sesión iniciada, el pedido de permiso de notificaciones.
 - Los íconos se regeneran con `node scripts/build-icons.mjs`.
 
-**Alternativas:** Docker Compose (`docker compose --env-file .env -f deploy/docker-compose.yml up -d`, con `PG_POOL_MAX=10`), o PGlite sin binarios (`npm run db:local`, `PG_POOL_MAX=1`, solo para pruebas rápidas porque es mono-conexión).
+**Despliegue** (detalle en `docs/10-despliegue.md`): imagen `Dockerfile` en la raíz que sirve API, landing y apps en un solo servicio y migra la base al arrancar. En producción el código de acceso llega por WhatsApp (WinSap, `WINSAP_WHATSAPP_API_KEY`) y las apps ocultan las cuentas demo y el GPS simulado.
 
-Pagos: `WINSA_MODE=mock` usa una pasarela simulada (`/v1/dev/winsa/checkout/:ref`) que envía webhooks firmados. Mapas: sin `GOOGLE_MAPS_API_KEY` se estima la ruta localmente. OTP: con `OTP_DEV_ECHO=true` el código se devuelve en la respuesta (solo desarrollo).
+**Alternativas:** Docker Compose (`docker compose --env-file .env -f deploy/docker-compose.yml up -d --build`: PostGIS + app), o PGlite sin binarios (`npm run db:local`, `PG_POOL_MAX=1`, solo para pruebas rápidas porque es mono-conexión).
+
+Pagos: `WINSA_MODE=mock` usa una pasarela simulada (`/v1/dev/winsa/checkout/:ref`) que envía webhooks firmados. Mapas: sin `GOOGLE_MAPS_API_KEY` se estima la ruta localmente. OTP: con `OTP_DEV_ECHO=true` el código se devuelve en la respuesta (solo desarrollo); en producción se envía por WhatsApp.
 
 > Las pantallas son referencias visuales generadas para orientar el diseño. Los datos, nombres, importes, mapas y métricas que aparecen en ellas son ilustrativos, no datos reales.
 
