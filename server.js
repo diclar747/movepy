@@ -6,6 +6,13 @@ const { join } = require('node:path');
 
 process.chdir(__dirname); // public/, data/ y database/ se resuelven desde la raíz del proyecto
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+// DATABASE_HOST reemplaza el host de DATABASE_URL (en cd.com.py la base se llama "postgres" dentro de la red
+// de contenedores, aunque el panel guarde "localhost"). Así no hace falta editar la URL que tiene la contraseña.
+if (process.env.DATABASE_URL && process.env.DATABASE_HOST) {
+  const u = new URL(process.env.DATABASE_URL);
+  u.hostname = process.env.DATABASE_HOST;
+  process.env.DATABASE_URL = u.toString();
+}
 const run = (args) => execFileSync(process.execPath, args, { stdio: 'inherit', cwd: __dirname, env: process.env });
 
 if (!existsSync(join(__dirname, 'dist', 'main.js'))) {
