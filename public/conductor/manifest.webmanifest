@@ -1,0 +1,67 @@
+{
+  "lang": "es-PY",
+  "dir": "ltr",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "prefer_related_applications": false,
+  "id": "/conductor/",
+  "name": "MovePy Conductor",
+  "short_name": "MovePy Conductor",
+  "description": "Recibí viajes, avanzá cada viaje con PIN, mirá tus ganancias y solicitá retiros a tu cuenta.",
+  "start_url": "/conductor/?source=pwa",
+  "scope": "/conductor/",
+  "orientation": "portrait",
+  "background_color": "#15121f",
+  "theme_color": "#15121f",
+  "categories": [
+    "travel",
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/shared/icons/conductor-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/shared/icons/conductor-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/shared/icons/conductor-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Conectarme",
+      "url": "/conductor/?source=shortcut",
+      "icons": [
+        {
+          "src": "/shared/icons/conductor-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Mis ganancias",
+      "short_name": "Ganancias",
+      "url": "/conductor/?tab=earnings&source=shortcut",
+      "icons": [
+        {
+          "src": "/shared/icons/conductor-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

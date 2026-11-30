@@ -1,0 +1,64 @@
+/* MovePy — modo oscuro de las apps del teléfono (Pasajero y Conductor).
+   Solo actúa con <html data-theme="dark">, que fija /shared/theme.js. El panel admin no carga theme.js y queda claro.
+   Paleta: neutros con sesgo violeta (nunca gris puro), superficies en capas (bg < surface < surface-2) y
+   violeta de marca aclarado donde se usa como texto, para mantener el contraste sobre fondo oscuro. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0d17; --surface: #1a1726; --surface-2: #232036; --line: #2c2840; --line-2: #3a3552;
+  --ink: #f3f1fa; --ink-2: #c9c4db; --ink-3: #928ca9; --ink-4: #5f5a78;
+  /* tintes suaves (50–200) pasan a violetas profundos; 300+ se aclaran para leerse como texto o borde */
+  --brand-50: #211a40; --brand-100: #2b2253; --brand-200: #3a2e70; --brand-300: #6550c4; --brand-400: #9a7dff;
+  --brand-500: #8a6bff; --brand-600: #6e4ff0; --brand-700: #b7a4ff; --brand-800: #d2c6ff; --brand-900: #ece6ff;
+  --success: #22b37b; --success-50: #0f2a21; --warning: #e7a23a; --warning-50: #2c210c;
+  --danger: #f0616a; --danger-50: #35161b; --info: #6c9cff; --info-50: #15213f;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow: 0 12px 32px -10px rgba(0, 0, 0, .6), 0 2px 6px rgba(0, 0, 0, .3);
+  --shadow-lg: 0 26px 64px -14px rgba(0, 0, 0, .75);
+  --grad-brand: linear-gradient(135deg, #5a3be0 0%, #3a1fa6 55%, #22125f 100%);
+  /* superficies flotantes sobre el mapa o encima de otras tarjetas */
+  --surface-raised: #24203a;
+}
+:root { --surface-raised: #ffffff; }
+
+/* ---------- componentes compartidos (movepy.css) ---------- */
+[data-theme="dark"] body { background: var(--bg); }
+[data-theme="dark"] .btn.primary:hover { --b-bg: #5c3ce6; --b-bd: #5c3ce6; }
+[data-theme="dark"] .btn.dark { --b-bg: #f3f1fa; --b-fg: #15121f; --b-bd: #f3f1fa; }
+[data-theme="dark"] .btn.soft { --b-fg: var(--brand-800); }
+[data-theme="dark"] .btn:hover { border-color: var(--ink-4); }
+[data-theme="dark"] .chip.on { background: var(--brand-600); border-color: var(--brand-600); }
+[data-theme="dark"] .switch::after { background: #f3f1fa; }
+[data-theme="dark"] .mp-toast { background: #2a2542; color: #fff; border: 1px solid #3a3552; }
+[data-theme="dark"] .mp-toast.success { background: #0d6b47; border-color: transparent; }
+[data-theme="dark"] .mp-toast.danger { background: #a92d34; border-color: transparent; }
+[data-theme="dark"] .mp-toast.brand { background: #4a2fcf; border-color: transparent; }
+[data-theme="dark"] .sheet { box-shadow: 0 -16px 44px -12px rgba(0, 0, 0, .7); border-top: 1px solid var(--line); }
+[data-theme="dark"] .input::placeholder, [data-theme="dark"] textarea::placeholder { color: var(--ink-4); }
+
+/* mapa: teselas OSM invertidas y desaturadas (calles claras sobre fondo azul noche) */
+[data-theme="dark"] .map { background: #12111a; }
+[data-theme="dark"] .mp-tiles { filter: invert(1) hue-rotate(195deg) brightness(.92) contrast(.88) saturate(.35); }
+[data-theme="dark"] .leaflet-container { background: #12111a; }
+[data-theme="dark"] .leaflet-control-attribution { background: rgba(15, 13, 23, .7) !important; color: #928ca9 !important; }
+[data-theme="dark"] .leaflet-control-attribution a { color: #b7a4ff !important; }
+[data-theme="dark"] .leaflet-bar a { background: var(--surface-raised); color: var(--ink); border-color: var(--line); }
+[data-theme="dark"] .mp-vehicle { background: var(--surface-raised); box-shadow: 0 4px 14px rgba(0, 0, 0, .55); }
+[data-theme="dark"] .mp-vehicle.me { background: var(--brand-600); border-color: #fff; color: #fff; }
+[data-theme="dark"] .mp-pin, [data-theme="dark"] .mp-dot { border-color: #f3f1fa; }
+
+/* ---------- hojas de instalación y notificaciones (pwa.css) ---------- */
+[data-theme="dark"] .pwa-sheet { box-shadow: 0 -20px 60px -20px rgba(0, 0, 0, .8); border-top: 1px solid var(--line); }
+[data-theme="dark"] .pwa-backdrop { background: rgba(0, 0, 0, .6); }
+[data-theme="dark"] .pwa-perks li::before { background-color: var(--brand-100); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b7a4ff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E"); }
+[data-theme="dark"] .pwa-toast { background: #2a2542; }
+
+/* selector de tema (Perfil) */
+.theme-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.theme-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); font: 600 13.5px var(--font); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+.theme-seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-sm); }
+.theme-seg button svg { flex: none; }
+
+/* íconos violetas sobre tintes de marca: más claros para mantener el contraste */
+[data-theme="dark"] .icon-tile, [data-theme="dark"] .ta .ic { color: var(--brand-700); }
+[data-theme="dark"] .theme-seg button[aria-pressed="true"] { background: #3a3358; color: #fff; box-shadow: inset 0 0 0 1px rgba(183, 164, 255, .35), var(--shadow-sm); }

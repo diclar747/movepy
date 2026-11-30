@@ -1,0 +1,637 @@
+{
+ "source": "OpenStreetMap (Nominatim)",
+ "license": "ODbL 1.0 — © colaboradores de OpenStreetMap",
+ "generatedAt": "2026-11-30T18:57:34.988Z",
+ "places": [
+  {
+   "id": "osm:W29288033",
+   "name": "Shopping del Sol",
+   "secondary": "Avenida Aviadores del Chaco, Manorá, Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.282877,
+   "lng": -57.56745
+  },
+  {
+   "id": "osm:W688979785",
+   "name": "Paseo La Galería",
+   "secondary": "Avenida Santa Teresa, Ycuá Satí, Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.285061,
+   "lng": -57.56342
+  },
+  {
+   "id": "osm:W1210169022",
+   "name": "Shopping Mariscal López",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.295284,
+   "lng": -57.581528
+  },
+  {
+   "id": "osm:W276497208",
+   "name": "Shopping Villa Morra",
+   "secondary": "Avenida Mariscal Francisco Solano López, Recoleta, Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.294411,
+   "lng": -57.580608
+  },
+  {
+   "id": "osm:W612701179",
+   "name": "Shopping Multiplaza",
+   "secondary": "Avenida Doctor Eusebio Ayala, Villa Aurelia, Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.316611,
+   "lng": -57.571255
+  },
+  {
+   "id": "osm:W130869842",
+   "name": "Paseo Carmelitas",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "shopping",
+   "lat": -25.285887,
+   "lng": -57.577169
+  },
+  {
+   "id": "osm:W745784823",
+   "name": "Mercado 4",
+   "secondary": "Av. Dr. Francia, Pettirossi, Asunción",
+   "city": "Asunción",
+   "category": "mercado",
+   "lat": -25.2989,
+   "lng": -57.62332
+  },
+  {
+   "id": "osm:W277917838",
+   "name": "Panteón de los Héroes",
+   "secondary": "Chile, La Catedral, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.282273,
+   "lng": -57.63509
+  },
+  {
+   "id": "osm:W464171873",
+   "name": "Plaza Uruguaya",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "plaza",
+   "lat": -25.284819,
+   "lng": -57.629957
+  },
+  {
+   "id": "osm:W32043381",
+   "name": "Plaza de La Democracia",
+   "secondary": "La Catedral, Asunción",
+   "city": "Asunción",
+   "category": "plaza",
+   "lat": -25.28338,
+   "lng": -57.634753
+  },
+  {
+   "id": "osm:W1330713015",
+   "name": "Costanera de Asunción",
+   "secondary": "Av. José Asunción Flores, La Encarnación, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.2756,
+   "lng": -57.63705
+  },
+  {
+   "id": "osm:W1426980075",
+   "name": "Manzana de la Rivera",
+   "secondary": "Benjamín Constant, La Encarnación, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.278131,
+   "lng": -57.637852
+  },
+  {
+   "id": "osm:W29045875",
+   "name": "Jardín Botánico y Zoológico de Asunción",
+   "secondary": "Teniente Segundo Alejandro Monges, Barrio San Francisco, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.246973,
+   "lng": -57.570871
+  },
+  {
+   "id": "osm:N2647260927",
+   "name": "Cerro Lambaré",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.340387,
+   "lng": -57.641393
+  },
+  {
+   "id": "osm:N13588737353",
+   "name": "Puerto de Asunción",
+   "secondary": "Teniente César Díaz Pefaur, Doctor Francia, Asunción",
+   "city": "Asunción",
+   "category": "transporte",
+   "lat": -25.274023,
+   "lng": -57.645702
+  },
+  {
+   "id": "osm:W259350389",
+   "name": "Estadio Defensores del Chaco",
+   "secondary": "Antonio Ruiz de Arellano, Sajonia, Asunción",
+   "city": "Asunción",
+   "category": "estadio",
+   "lat": -25.291955,
+   "lng": -57.657416
+  },
+  {
+   "id": "osm:W273104838",
+   "name": "Banco Central del Paraguay",
+   "secondary": "Federación Rusa, Las Lomas, Asunción",
+   "city": "Asunción",
+   "category": "oficinas",
+   "lat": -25.277938,
+   "lng": -57.575494
+  },
+  {
+   "id": "osm:W1204015785",
+   "name": "Hospital de Clínicas",
+   "secondary": "Cecilio Baez, Villa Universitaria, San Lorenzo",
+   "city": "San Lorenzo",
+   "category": "salud",
+   "lat": -25.324376,
+   "lng": -57.523544
+  },
+  {
+   "id": "osm:W273085229",
+   "name": "Hospital Central del IPS",
+   "secondary": "Doctor Manuel Peña, Cañada del Ybyray, Asunción",
+   "city": "Asunción",
+   "category": "salud",
+   "lat": -25.272171,
+   "lng": -57.580439
+  },
+  {
+   "id": "osm:W131015991",
+   "name": "Sanatorio Migone",
+   "secondary": "Avenida Mariscal Francisco Solano López, San Roque, Asunción",
+   "city": "Asunción",
+   "category": "salud",
+   "lat": -25.288238,
+   "lng": -57.621917
+  },
+  {
+   "id": "osm:W274786036",
+   "name": "Sanatorio Italiano",
+   "secondary": "Avenida España, Mariscal López, Asunción",
+   "city": "Asunción",
+   "category": "salud",
+   "lat": -25.288297,
+   "lng": -57.597689
+  },
+  {
+   "id": "osm:W515890295",
+   "name": "Centro Médico La Costa",
+   "secondary": "Avenida General José Gervasio Artigas Arnal, Jara, Asunción",
+   "city": "Asunción",
+   "category": "salud",
+   "lat": -25.273001,
+   "lng": -57.607225
+  },
+  {
+   "id": "osm:W130888813",
+   "name": "Universidad Católica (Campus Santa Ana)",
+   "secondary": "calle 01, Santa Ana, Asunción",
+   "city": "Asunción",
+   "category": "educacion",
+   "lat": -25.325939,
+   "lng": -57.638069
+  },
+  {
+   "id": "osm:W1323742164",
+   "name": "Universidad Americana",
+   "secondary": "Luis Morales, Virgen del Huerto, Asunción",
+   "city": "Asunción",
+   "category": "educacion",
+   "lat": -25.278681,
+   "lng": -57.599547
+  },
+  {
+   "id": "osm:W48488012",
+   "name": "Universidad Nacional de Asunción (Campus)",
+   "secondary": "Virgen del Rosario, San Isidro, San Lorenzo",
+   "city": "San Lorenzo",
+   "category": "educacion",
+   "lat": -25.331028,
+   "lng": -57.52073
+  },
+  {
+   "id": "osm:W773609188",
+   "name": "Club Centenario",
+   "secondary": "General Luis Santiviago, Recoleta, Asunción",
+   "city": "Asunción",
+   "category": "club",
+   "lat": -25.28886,
+   "lng": -57.594407
+  },
+  {
+   "id": "osm:R3673828",
+   "name": "Mburicaó",
+   "secondary": "Mburicaó, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.300796,
+   "lng": -57.601562
+  },
+  {
+   "id": "osm:W29045877",
+   "name": "Parque Carlos Antonio López",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "plaza",
+   "lat": -25.286773,
+   "lng": -57.650983
+  },
+  {
+   "id": "osm:W395602798",
+   "name": "Embajada de Estados Unidos",
+   "secondary": "Mariscal Francisco Solano Lopez, Centro, Asunción",
+   "city": "Asunción",
+   "category": "oficinas",
+   "lat": -25.294306,
+   "lng": -57.604369
+  },
+  {
+   "id": "osm:W164810076",
+   "name": "Catedral Metropolitana",
+   "secondary": "callejon Branislava Susnik, La Catedral, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.281648,
+   "lng": -57.632363
+  },
+  {
+   "id": "osm:R10990723",
+   "name": "Aeropuerto Internacional Silvio Pettirossi",
+   "secondary": "Coronel F. Martinez, Monseñor Bogarín, Luque",
+   "city": "Luque",
+   "category": "transporte",
+   "lat": -25.235593,
+   "lng": -57.515639
+  },
+  {
+   "id": "osm:W449236883",
+   "name": "CONMEBOL",
+   "secondary": "Primer Barrio, Luque",
+   "city": "Luque",
+   "category": "oficinas",
+   "lat": -25.260481,
+   "lng": -57.516053
+  },
+  {
+   "id": "osm:W227815935",
+   "name": "Parque Metropolitano Ñu Guasú",
+   "secondary": "Asunción",
+   "city": "Asunción",
+   "category": "plaza",
+   "lat": -25.267408,
+   "lng": -57.541524
+  },
+  {
+   "id": "osm:W722050829",
+   "name": "Shopping Pinedo",
+   "secondary": "Mariscal Francisco Solano López, San Lorenzo",
+   "city": "San Lorenzo",
+   "category": "shopping",
+   "lat": -25.323097,
+   "lng": -57.519579
+  },
+  {
+   "id": "osm:W130871579",
+   "name": "Predio de la Expo (Mariano Roque Alonso)",
+   "secondary": "San Blas, Mariano Roque Alonso",
+   "city": "Mariano Roque Alonso",
+   "category": "turismo",
+   "lat": -25.230406,
+   "lng": -57.531452
+  },
+  {
+   "id": "osm:W164823876",
+   "name": "Shopping Mariano",
+   "secondary": "Ruta Nacional General Aquino, Defensores del Chaco, Mariano Roque Alonso",
+   "city": "Mariano Roque Alonso",
+   "category": "shopping",
+   "lat": -25.225851,
+   "lng": -57.536316
+  },
+  {
+   "id": "osm:W752705556",
+   "name": "Estadio General Pablo Rojas",
+   "secondary": "Jose de Antequera y Castro, Obrero, Asunción",
+   "city": "Asunción",
+   "category": "estadio",
+   "lat": -25.299993,
+   "lng": -57.637656
+  },
+  {
+   "id": "osm:R3681127",
+   "name": "Fernando de la Mora",
+   "secondary": "Fernando de la Mora",
+   "city": "Fernando de la Mora",
+   "category": "ciudad",
+   "lat": -25.328167,
+   "lng": -57.552149
+  },
+  {
+   "id": "osm:R3678799",
+   "name": "Lambaré",
+   "secondary": "Lambaré",
+   "city": "Lambaré",
+   "category": "ciudad",
+   "lat": -25.345535,
+   "lng": -57.626146
+  },
+  {
+   "id": "osm:R3710869",
+   "name": "Capiatá",
+   "secondary": "Capiatá",
+   "city": "Capiatá",
+   "category": "ciudad",
+   "lat": -25.354817,
+   "lng": -57.442732
+  },
+  {
+   "id": "osm:R3698016",
+   "name": "Limpio",
+   "secondary": "Limpio",
+   "city": "Limpio",
+   "category": "ciudad",
+   "lat": -25.172877,
+   "lng": -57.477828
+  },
+  {
+   "id": "osm:R3680237",
+   "name": "Villa Elisa",
+   "secondary": "Villa Elisa",
+   "city": "Villa Elisa",
+   "category": "ciudad",
+   "lat": -25.371521,
+   "lng": -57.589828
+  },
+  {
+   "id": "osm:R6601487",
+   "name": "Ñemby",
+   "secondary": "Ñemby",
+   "city": "Ñemby",
+   "category": "ciudad",
+   "lat": -25.392454,
+   "lng": -57.547111
+  },
+  {
+   "id": "osm:R3706499",
+   "name": "Areguá",
+   "secondary": "Areguá",
+   "city": "Areguá",
+   "category": "ciudad",
+   "lat": -25.31293,
+   "lng": -57.384658
+  },
+  {
+   "id": "osm:N1317869054",
+   "name": "San Bernardino",
+   "secondary": "San Bernardino",
+   "city": "San Bernardino",
+   "category": "ciudad",
+   "lat": -25.30878,
+   "lng": -57.295832
+  },
+  {
+   "id": "osm:N5651685136",
+   "name": "Basílica de Caacupé",
+   "secondary": "Caacupé, Cordillera",
+   "city": "Caacupé",
+   "category": "turismo",
+   "lat": -25.385969,
+   "lng": -57.140966
+  },
+  {
+   "id": "osm:R6601485",
+   "name": "Ypacaraí",
+   "secondary": "Central",
+   "city": "Distrito de Ypacarai",
+   "category": "ciudad",
+   "lat": -25.404681,
+   "lng": -57.285776
+  },
+  {
+   "id": "osm:W875801163",
+   "name": "Puente de la Amistad",
+   "secondary": "Puente de la Amistad, Microcentro, Ciudad del Este",
+   "city": "Ciudad del Este",
+   "category": "turismo",
+   "lat": -25.509467,
+   "lng": -54.602239
+  },
+  {
+   "id": "osm:W802731350",
+   "name": "Shopping Paris",
+   "secondary": "Avenida Doctor Luis Maria Argaña, Microcentro, Ciudad del Este",
+   "city": "Ciudad del Este",
+   "category": "shopping",
+   "lat": -25.513102,
+   "lng": -54.606295
+  },
+  {
+   "id": "osm:W1092722118",
+   "name": "Shopping China",
+   "secondary": "Avenida Doctor Luis Maria Argaña, Microcentro, Ciudad del Este",
+   "city": "Ciudad del Este",
+   "category": "shopping",
+   "lat": -25.515009,
+   "lng": -54.606198
+  },
+  {
+   "id": "osm:R11076255",
+   "name": "Aeropuerto Internacional Guaraní",
+   "secondary": "Calle 24 Acaray, Minga Guazú",
+   "city": "Minga Guazú",
+   "category": "transporte",
+   "lat": -25.455566,
+   "lng": -54.84361
+  },
+  {
+   "id": "osm:N4939298223",
+   "name": "Represa de Itaipu",
+   "secondary": "Acceso Itaipú, Itaipu, Hernandarias",
+   "city": "Hernandarias",
+   "category": "turismo",
+   "lat": -25.410047,
+   "lng": -54.5933
+  },
+  {
+   "id": "osm:W1170018296",
+   "name": "Terminal de Ómnibus de Ciudad del Este",
+   "secondary": "Av. Capitán del Puerto, Ciudad del Este",
+   "city": "Ciudad del Este",
+   "category": "transporte",
+   "lat": -25.52698,
+   "lng": -54.61485
+  },
+  {
+   "id": "osm:W436217149",
+   "name": "Costanera de Encarnación",
+   "secondary": "Avenida Costanera San Isidro, Pacú Cuá, Encarnación",
+   "city": "Encarnación",
+   "category": "turismo",
+   "lat": -27.367169,
+   "lng": -55.857332
+  },
+  {
+   "id": "osm:W286069713",
+   "name": "Terminal de Ómnibus de Encarnación",
+   "secondary": "General Cabañas, Ciudad Nueva, Encarnación",
+   "city": "Encarnación",
+   "category": "transporte",
+   "lat": -27.339883,
+   "lng": -55.864854
+  },
+  {
+   "id": "osm:R14923617",
+   "name": "Ruinas Jesuíticas de Trinidad",
+   "secondary": "Ruta Nacional Juan León Mallorquín, Trinidad",
+   "city": "Trinidad",
+   "category": "turismo",
+   "lat": -27.131781,
+   "lng": -55.703692
+  },
+  {
+   "id": "osm:R3731173",
+   "name": "Villarrica",
+   "secondary": "Villarrica",
+   "city": "Villarrica",
+   "category": "ciudad",
+   "lat": -25.780984,
+   "lng": -56.447876
+  },
+  {
+   "id": "osm:N313903710",
+   "name": "Coronel Oviedo",
+   "secondary": "Coronel Oviedo",
+   "city": "Coronel Oviedo",
+   "category": "ciudad",
+   "lat": -25.450055,
+   "lng": -56.440699
+  },
+  {
+   "id": "osm:R389885",
+   "name": "Concepción",
+   "secondary": "Concepción",
+   "city": "",
+   "category": "ciudad",
+   "lat": -23.40682,
+   "lng": -57.44278
+  },
+  {
+   "id": "osm:R6614169",
+   "name": "Pedro Juan Caballero",
+   "secondary": "Pedro Juan Caballero",
+   "city": "Pedro Juan Caballero",
+   "category": "ciudad",
+   "lat": -22.549778,
+   "lng": -55.738431
+  },
+  {
+   "id": "osm:R5166821",
+   "name": "Pilar",
+   "secondary": "Pilar",
+   "city": "Pilar",
+   "category": "ciudad",
+   "lat": -26.858258,
+   "lng": -58.303432
+  },
+  {
+   "id": "osm:R6584434",
+   "name": "Filadelfia",
+   "secondary": "Filadelfia",
+   "city": "Filadelfia",
+   "category": "ciudad",
+   "lat": -22.35254,
+   "lng": -60.035171
+  },
+  {
+   "id": "osm:N3601564005",
+   "name": "Salto Cristal",
+   "secondary": "Departamento de Paraguarí, Región Oriental",
+   "city": "",
+   "category": "turismo",
+   "lat": -25.977947,
+   "lng": -56.730421
+  },
+  {
+   "id": "osm:R389893",
+   "name": "Paraguarí",
+   "secondary": "Paraguarí",
+   "city": "",
+   "category": "ciudad",
+   "lat": -25.62035,
+   "lng": -57.15051
+  },
+  {
+   "id": "osm:R389890",
+   "name": "Caaguazú",
+   "secondary": "Caaguazú",
+   "city": "",
+   "category": "ciudad",
+   "lat": -25.46618,
+   "lng": -56.01817
+  },
+  {
+   "id": "osm:R3720096",
+   "name": "San Lorenzo",
+   "secondary": "San Lorenzo",
+   "city": "San Lorenzo",
+   "category": "ciudad",
+   "lat": -25.342522,
+   "lng": -57.509397
+  },
+  {
+   "id": "osm:palacio-lopez",
+   "name": "Palacio de López",
+   "secondary": "La Encarnación, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.27734,
+   "lng": -57.63717
+  },
+  {
+   "id": "osm:terminal-asu",
+   "name": "Terminal de Ómnibus de Asunción",
+   "secondary": "Av. Fernando de la Mora, Terminal, Asunción",
+   "city": "Asunción",
+   "category": "transporte",
+   "lat": -25.32598,
+   "lng": -57.59605
+  },
+  {
+   "id": "osm:wtc-asu",
+   "name": "World Trade Center Asunción",
+   "secondary": "Av. Aviadores del Chaco, Ycuá Satí, Asunción",
+   "city": "Asunción",
+   "category": "oficinas",
+   "lat": -25.2843,
+   "lng": -57.56691
+  },
+  {
+   "id": "osm:teatro-municipal",
+   "name": "Teatro Municipal Ignacio A. Pane",
+   "secondary": "Chile, La Catedral, Asunción",
+   "city": "Asunción",
+   "category": "turismo",
+   "lat": -25.28103,
+   "lng": -57.63479
+  }
+ ]
+}

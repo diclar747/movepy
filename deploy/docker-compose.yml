@@ -1,0 +1,31 @@
+# MovePy completo en un servidor con Docker: base PostgreSQL + PostGIS y la app.
+# Uso: copiar .env.example a .env (NODE_ENV=production, secretos reales) y ejecutar
+#   docker compose -f deploy/docker-compose.yml --env-file .env up -d --build
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: movepy
+      POSTGRES_USER: movepy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Definir POSTGRES_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movepy -d movepy"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  app:
+    build: { context: .., dockerfile: Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    env_file: ../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://movepy:${POSTGRES_PASSWORD}@postgres:5432/movepy
+    ports: ["${APP_PORT:-3000}:3000"]
+    volumes: ["uploads:/app/.data/uploads"]
+volumes:
+  pgdata:
+  uploads:

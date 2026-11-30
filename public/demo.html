@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MovePy · Viaje lado a lado</title>
+  <link rel="stylesheet" href="/shared/movepy.css">
+  <style>
+    body { background: radial-gradient(1000px 500px at 50% -20%, #3a2296, transparent 70%), #120d26; color: #fff; min-height: 100vh; }
+    .top { display: flex; align-items: center; gap: 12px; padding: 16px 24px; }
+    .top .brand { font-weight: 800; font-size: 18px; letter-spacing: -.02em; }
+    .top .actions { margin-left: auto; display: flex; gap: 8px; }
+    .top .btn { --b-bg: rgba(255,255,255,.08); --b-fg: #fff; --b-bd: rgba(255,255,255,.16); }
+    .stage { display: flex; justify-content: center; gap: 36px; padding: 6px 24px 28px; flex-wrap: wrap; align-items: flex-start; }
+    .device { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .device .label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+    .device .label small { font-weight: 500; opacity: .6; }
+    .frame { width: 390px; height: min(820px, calc(100vh - 120px)); min-height: 620px; border-radius: 44px; padding: 10px; background: #0b0816; box-shadow: 0 0 0 1px #2c2546, 0 40px 80px -20px rgba(0,0,0,.6); }
+    .frame iframe { width: 100%; height: 100%; border: 0; border-radius: 34px; background: #fff; }
+    .guide { width: 300px; align-self: center; }
+    .guide .card { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.12); color: #fff; box-shadow: none; }
+    .guide h3 { font-size: 16px; margin-bottom: 6px; }
+    .guide ol { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 10px; font-size: 14px; color: rgba(255,255,255,.85); }
+    .guide .hint { font-size: 12.5px; color: rgba(255,255,255,.6); margin-top: 14px; }
+    @media (max-width: 1260px) { .guide { order: 3; width: 100%; max-width: 816px; } }
+  </style>
+</head>
+<body>
+  <div class="top">
+    <span id="logo"></span><span class="brand">MovePy</span><span class="muted" style="color:rgba(255,255,255,.6)">· viaje lado a lado</span>
+    <div class="actions">
+      <a class="btn sm" href="/admin/" target="_blank" id="admin-link">Panel admin</a>
+      <button class="btn sm" id="reload">Recargar ambas</button>
+      <a class="btn sm" href="/">Inicio</a>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="device">
+      <div class="label"><span class="avatar sm">AB</span>Ana · Pasajera <small>+595 981 111 111</small></div>
+      <div class="frame"><iframe id="f-pasajero" src="/pasajero/?embed=1" title="App pasajero"></iframe></div>
+    </div>
+    <div class="device">
+      <div class="label"><span class="avatar sm">CP</span>Carlos · Conductor <small>+595 982 222 222</small></div>
+      <div class="frame"><iframe id="f-conductor" src="/conductor/?embed=1" title="App conductor"></iframe></div>
+    </div>
+    <aside class="guide">
+      <div class="card pad">
+        <h3>Guion de prueba</h3>
+        <ol>
+          <li>En cada teléfono tocá <b>Entrar con la cuenta demo</b>.</li>
+          <li>Carlos: activá <b>En línea</b>.</li>
+          <li>Ana: elegí un destino (por ejemplo, Shopping del Sol), elegí a <b>Carlos</b> y solicitá.</li>
+          <li>Ana: pagá con Winsa (simulado). A Carlos le llega la oferta: <b>Aceptar</b>.</li>
+          <li>Carlos: "Voy en camino" → <b>simular GPS</b> → "Llegué" → "Iniciar viaje" → simular GPS → "Finalizar".</li>
+          <li>Ana ve el auto moverse, puede compartir el viaje o usar SOS, y califica al final.</li>
+        </ol>
+        <p class="hint">Si Ana elige a otro conductor (Elena, Lucía, Javier…), es un bot: acepta y completa el viaje solo.</p>
+      </div>
+    </aside>
+  </div>
+  <script type="module">
+    import { logo } from '/shared/movepy.js';
+    document.getElementById('logo').innerHTML = logo(30, true);
+    document.getElementById('reload').onclick = () => {
+      for (const id of ['f-pasajero', 'f-conductor']) document.getElementById(id).contentWindow.location.reload();
+    };
+  </script>
+</body>
+</html>

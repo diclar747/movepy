@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#5732e3">
+  <title>MovePy · Sin conexión</title>
+  <style>
+    :root { --bg: #f5f3fa; --ink: #15121f; --muted: #6b6780; --brand: #5732e3; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #120e22; --ink: #f1eefb; --muted: #a29dbb; color-scheme: dark; } }
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; padding: 24px; box-sizing: border-box; text-align: center; }
+    main { max-width: 360px; display: grid; gap: 14px; justify-items: center; }
+    img { width: 72px; height: 72px; border-radius: 20px; }
+    h1 { font-size: 22px; margin: 6px 0 0; letter-spacing: -.02em; }
+    p { margin: 0; color: var(--muted); }
+    button { margin-top: 8px; height: 48px; padding: 0 22px; border: 0; border-radius: 14px; background: var(--brand); color: #fff; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/shared/icons/pasajero-192.png" alt="MovePy">
+    <h1>Estás sin conexión</h1>
+    <p>MovePy necesita internet para buscar conductores y confirmar pagos. Revisá tu señal o tu Wi-Fi.</p>
+    <button type="button" onclick="location.reload()">Reintentar</button>
+  </main>
+</body>
+</html>

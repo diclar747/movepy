@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15121f">
+  <script src="/shared/theme.js"></script>
+  <title>MovePy Conductor</title>
+  <link rel="manifest" href="/conductor/manifest.webmanifest">
+  <meta name="movepy-app" content="conductor">
+  <link rel="icon" type="image/png" sizes="192x192" href="/shared/icons/conductor-192.png">
+  <link rel="apple-touch-icon" href="/shared/icons/conductor-apple-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MovePy Conductor">
+  <script type="module" src="/shared/pwa.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="/shared/movepy.css">
+  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="/shared/theme-dark.css">
+</head>
+<body>
+  <div class="phone-shell">
+    <main class="phone" id="app" aria-live="polite">
+      <div class="dv-splash"><div class="spinner"></div></div>
+    </main>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

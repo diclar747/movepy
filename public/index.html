@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MovePy · Viajes en auto y moto en Paraguay</title>
+  <meta name="description" content="Pedí un viaje en auto o moto en Asunción y Gran Asunción. Compará conductores verificados por precio, llegada y calificación, pagá con saldo, QR o tarjeta, y viajá con PIN de seguridad.">
+  <meta name="theme-color" content="#15121f">
+  <meta property="og:title" content="MovePy · Tu viaje, al precio que elegís">
+  <meta property="og:description" content="Conductores verificados, tarifa cerrada y pago seguro. Asunción y Gran Asunción.">
+  <meta property="og:image" content="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=1200&h=630&q=80">
+  <link rel="icon" type="image/png" sizes="32x32" href="/shared/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/shared/icons/pasajero-apple-180.png">
+  <link rel="preconnect" href="https://images.unsplash.com">
+  <link rel="preload" as="image" href="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=2000&q=80">
+  <link rel="stylesheet" href="/landing/landing.css">
+</head>
+<body>
+  <header class="topbar" id="topbar">
+    <div class="wrap">
+      <a class="brand" href="#inicio" aria-label="MovePy, inicio">
+        <svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 46s16-13.2 16-26A16 16 0 0 0 8 20c0 12.8 16 26 16 26z" fill="#8f6dff"/><g fill="#15121f"><path d="M15.5 24.5l2-5.3a2 2 0 0 1 1.9-1.3h9.2a2 2 0 0 1 1.9 1.3l2 5.3v4.3h-17z"/></g><g fill="#8f6dff"><circle cx="19.3" cy="25.4" r="1.2"/><circle cx="28.7" cy="25.4" r="1.2"/></g></svg>
+        MovePy
+      </a>
+      <nav class="nav" id="nav" aria-label="Principal">
+        <a href="#servicios">Servicios</a>
+        <a href="#como-funciona">Cómo funciona</a>
+        <a href="#seguridad">Seguridad</a>
+        <a href="#pagos">Pagos</a>
+        <a href="#conductores">Conductores</a>
+        <a href="#preguntas">Ayuda</a>
+      </nav>
+      <div class="actions">
+        <a class="btn btn-sm btn-outline hide-sm" href="/conductor/">Soy conductor</a>
+        <a class="btn btn-sm btn-light" href="/pasajero/">Pedir un viaje</a>
+        <button class="menu-btn" id="menuBtn" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="nav">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <!-- Hero: Asunción, avenida y torres; el cotizador es la tesis de la página -->
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-media" aria-hidden="true">
+        <img src="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=2000&q=80" alt="" fetchpriority="high">
+      </div>
+      <div class="wrap">
+        <div>
+          <p class="eyebrow">Asunción y Gran Asunción</p>
+          <h1 id="heroTitle" style="margin-top:18px">Tu viaje, <em>al precio que elegís.</em></h1>
+          <p class="lead">Compará conductores verificados por precio, tiempo de llegada y calificación. Pagás antes de salir, con saldo, QR o tarjeta, y el precio no cambia en el camino.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="/pasajero/">
+              Pedir un viaje
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
+            <a class="btn btn-outline" href="#conductores">Quiero manejar y ganar</a>
+          </div>
+          <div class="hero-meta">
+            <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>Conductores verificados</span>
+            <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>PIN de inicio en cada viaje</span>
+            <span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Tarifa cerrada</span>
+          </div>
+        </div>
+
+        <form class="quote" id="quote" aria-labelledby="quoteTitle" novalidate>
+          <div>
+            <h2 id="quoteTitle">¿Cuánto sale tu viaje?</h2>
+          </div>
+          <p class="sub">Ruta real por calles y tarifas de los conductores activos hoy.</p>
+          <label class="field" for="qFrom"><span>Desde</span>
+            <div class="select-wrap"><select id="qFrom" aria-label="Lugar de partida"></select></div>
+          </label>
+          <label class="field" for="qTo"><span>Hasta</span>
+            <div class="select-wrap dest"><select id="qTo" aria-label="Destino"></select></div>
+          </label>
+          <div class="seg" role="group" aria-label="Tipo de vehículo">
+            <button type="button" data-cat="auto" aria-pressed="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17h14M6 17v2M18 17v2"/><path d="M3 13l2-6a2 2 0 0 1 1.9-1.4h10.2A2 2 0 0 1 19 7l2 6v4H3z"/></svg>Auto</button>
+            <button type="button" data-cat="moto" aria-pressed="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17" r="3"/><circle cx="18.5" cy="17" r="3"/><path d="M8.5 17h5l3-6h-4l-2-3H8"/></svg>Moto</button>
+          </div>
+          <div class="quote-result" id="qResult" aria-live="polite">
+            <div>
+              <div class="price num" id="qPrice">₲ 40.100 – 69.100</div>
+              <div class="meta num" id="qMeta">10,0 km · 18 min · 4 conductores</div>
+            </div>
+            <svg class="route-svg" id="qRoute" viewBox="0 0 92 64" aria-hidden="true"></svg>
+          </div>
+          <a class="btn btn-primary" id="qGo" href="/pasajero/">Pedir este viaje</a>
+          <p class="quote-note">Precio orientativo. Al pedir ves cada conductor con su tarifa por km y el precio queda cerrado al pagar.</p>
+        </form>
+      </div>
+    </section>
+
+    <!-- Números reales de la plataforma -->
+    <section class="trust" aria-label="MovePy en números">
+      <div class="wrap">
+        <div class="stat"><b class="num" id="sTrips">—</b><span>viajes completados</span></div>
+        <div class="stat"><b class="num" id="sDrivers">—</b><span>conductores verificados</span></div>
+        <div class="stat"><b class="num" id="sRating">—</b><span>calificación promedio</span></div>
+        <div class="stat"><b class="num" id="sShare">87,5 %</b><span>de cada viaje para el conductor</span></div>
+      </div>
+    </section>
+
+    <!-- Servicios -->
+    <section class="section" id="servicios" aria-labelledby="svcTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Servicios</p>
+          <h2 id="svcTitle">Un viaje para cada trayecto</h2>
+          <p class="lead">Moverte por la ciudad, llegar rápido entre el tránsito o, muy pronto, mudar y enviar cosas. Siempre con el precio a la vista antes de confirmar.</p>
+        </div>
+        <div class="services">
+          <article class="service">
+            <img loading="lazy" src="https://images.unsplash.com/photo-1773063449875-332dff62b6e3?auto=format&fit=crop&w=1200&q=80" alt="Conductor manejando con una pasajera en el asiento trasero">
+            <div class="body">
+              <span class="tag">Auto</span>
+              <h3>MovePy Auto</h3>
+              <p>Autos con aire acondicionado y conductores verificados. Elegís a quién, por precio, llegada y calificación.</p>
+              <span class="price-hint num" id="hintAuto">Desde ₲ 2.500 por km</span>
+            </div>
+          </article>
+          <article class="service">
+            <img loading="lazy" src="https://images.unsplash.com/photo-1549915248-523e65cb5b04?auto=format&fit=crop&w=900&q=80" alt="Motocicleta circulando por una calle de la ciudad">
+            <div class="body">
+              <span class="tag">Moto</span>
+              <h3>MovePy Moto</h3>
+              <p>La forma más rápida de cruzar la ciudad. Casco reglamentario para vos y para el conductor.</p>
+              <span class="price-hint num" id="hintMoto">Desde ₲ 1.500 por km</span>
+            </div>
+          </article>
+          <article class="service">
+            <img loading="lazy" src="https://images.unsplash.com/photo-1607130232670-52123ba5be5c?auto=format&fit=crop&w=900&q=80" alt="Repartidor en moto con caja de envíos">
+            <div class="body">
+              <span class="tag soon">Próximamente</span>
+              <h3>Envíos y fletes</h3>
+              <p>Camionetas y motos de reparto para mudanzas, compras y paquetes dentro de la ciudad.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cómo funciona -->
+    <section class="section" id="como-funciona" aria-labelledby="howTitle" style="padding-top:0">
+      <div class="wrap how">
+        <div class="how-photo">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1528033978085-52f315289665?auto=format&fit=crop&w=1000&q=80" alt="Persona usando una aplicación de mapas en el teléfono">
+          <div class="chip"><span>Tu PIN de viaje</span><b class="num">4 2 4 3</b><span style="color:#7d7893">decíselo al subir</span></div>
+        </div>
+        <div>
+          <div class="section-head" style="margin-bottom:24px">
+            <p class="eyebrow">Cómo funciona</p>
+            <h2 id="howTitle">De la parada al destino en cuatro pasos</h2>
+          </div>
+          <div class="steps">
+            <div class="step"><div><h3>Elegí a dónde vas</h3><p>Buscá cualquier lugar de Paraguay, desde Shopping del Sol hasta la Terminal, o usá tu ubicación actual.</p></div></div>
+            <div class="step"><div><h3>Compará y elegí conductor</h3><p>Cada conductor fija su tarifa por km. Ves el precio total, cuánto tarda en llegar, su vehículo y su calificación.</p></div></div>
+            <div class="step"><div><h3>Pagá antes de salir</h3><p>Con saldo MovePy, QR o tarjeta. El precio queda cerrado: no cambia por el tránsito ni por desvíos del GPS.</p></div></div>
+            <div class="step"><div><h3>Viajá con PIN</h3><p>El viaje empieza solo cuando le decís tu PIN de 4 dígitos al conductor. Seguís la ruta en vivo y podés compartirla.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seguridad -->
+    <section class="section safety-band" id="seguridad" aria-labelledby="safeTitle">
+      <div class="wrap safety">
+        <div>
+          <div class="section-head">
+            <p class="eyebrow">Seguridad</p>
+            <h2 id="safeTitle">Sabés quién te lleva antes de subir</h2>
+            <p class="lead">Cada vehículo pasa por una revisión individual antes de recibir su primer viaje, y la revisamos de nuevo cuando vence un documento.</p>
+          </div>
+          <div class="safety-list">
+            <div class="feature"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 14l2 2 4-4"/></svg></div><h3>Vehículos verificados</h3><p>Identidad, registro, cédula verde, habilitación, seguro, fotos y elementos de seguridad: 8 controles por vehículo.</p></div>
+            <div class="feature"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div><h3>PIN de inicio</h3><p>Nadie empieza tu viaje sin el código que solo vos ves en la app.</p></div>
+            <div class="feature"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></div><h3>Viaje compartido en vivo</h3><p>Mandá un enlace temporal a tu familia para que siga tu recorrido hasta que llegues.</p></div>
+            <div class="feature"><div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/></svg></div><h3>Botón SOS</h3><p>Avisa al equipo de operación y a tu contacto de confianza. Ante una emergencia, llamá también al 911.</p></div>
+          </div>
+        </div>
+        <div class="safety-photo">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1546402500-a0a8235ee68b?auto=format&fit=crop&w=1000&q=80" alt="Persona revisando su teléfono en una calle céntrica">
+        </div>
+      </div>
+    </section>
+
+    <!-- Pagos -->
+    <section class="section" id="pagos" aria-labelledby="payTitle">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Pagos</p>
+          <h2 id="payTitle">Pagá como prefieras, siempre antes de salir</h2>
+          <p class="lead">Si el conductor no acepta o cancelás antes de empezar, el dinero vuelve a tu billetera MovePy al instante.</p>
+        </div>
+        <div class="pay-grid">
+          <article class="pay-card">
+            <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h12v4"/><path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z"/><circle cx="16" cy="14" r="1.2"/></svg></div>
+            <h3>Saldo MovePy</h3>
+            <p>Cargá saldo y pagá cada viaje con un toque, sin pasar por ninguna pasarela.</p>
+          </article>
+          <article class="pay-card">
+            <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg></div>
+            <h3>QR o tarjeta</h3>
+            <p>Pagá con QR de tu banco o con tarjeta de crédito o débito en la página segura de nuestro procesador de pagos.</p>
+          </article>
+          <article class="pay-card" id="topup">
+            <div class="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/></svg></div>
+            <h3>Recarga por transferencia</h3>
+            <p>Transferí desde tu banco a la cuenta que te mostramos en la app, subí el comprobante y te acreditamos el saldo apenas lo verificamos.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Conductores: la sección de captación -->
+    <section class="section drivers" id="conductores" aria-labelledby="drvTitle">
+      <div class="wrap">
+        <div class="drivers-hero">
+          <div>
+            <p class="eyebrow">Para conductores</p>
+            <h2 id="drvTitle" style="margin-top:16px">Ganá dinero extra con <em>tu auto o tu moto.</em></h2>
+            <p class="lead" style="margin-top:20px">Manejá cuando quieras y poné tu propia tarifa por kilómetro. De cada viaje te quedás con el 87,5 %, y el costo del procesador de pagos lo paga MovePy.</p>
+            <div class="hero-cta">
+              <a class="btn btn-amber" href="#inscripcion">Inscribirme ahora</a>
+              <a class="btn btn-outline" href="#requisitos">Ver requisitos</a>
+            </div>
+          </div>
+          <div class="driver-photo">
+            <img loading="lazy" src="https://images.unsplash.com/photo-1667020854803-0305af085242?auto=format&fit=crop&w=1100&q=80" alt="Conductor sonriente al volante de su auto">
+            <span class="badge num">87,5 % para vos</span>
+          </div>
+        </div>
+
+        <div class="perks">
+          <div class="perk"><b class="num">87,5 %</b><h3>De cada viaje</h3><p>MovePy retiene 12,5 % de comisión. Sin cuotas fijas ni descuentos por el pago con tarjeta.</p></div>
+          <div class="perk"><b class="num" id="perkRange">₲ 2.500–10.000</b><h3>Tu tarifa por km</h3><p>Vos elegís tu precio dentro del rango de tu categoría. Los pasajeros comparan y te eligen.</p></div>
+          <div class="perk"><b class="num" id="perkMin">₲ 50.000</b><h3>Retiro mínimo</h3><p>Pedí el retiro a tu cuenta bancaria cuando quieras. Te enviamos la referencia y el comprobante.</p></div>
+          <div class="perk"><b>24/7</b><h3>Tus horarios</h3><p>Te conectás y desconectás desde la app. Recibís solicitudes cerca tuyo con 30 segundos para responder.</p></div>
+        </div>
+
+        <div class="earn">
+          <div class="panel" aria-labelledby="calcTitle">
+            <h3 id="calcTitle">Calculá cuánto podés ganar</h3>
+            <p class="muted">Estimación con tus números. El resultado depende de la demanda y de tu tarifa.</p>
+            <div class="seg req-tabs" role="group" aria-label="Categoría">
+              <button type="button" data-calc="auto" aria-pressed="true">Auto</button>
+              <button type="button" data-calc="moto" aria-pressed="false">Moto</button>
+            </div>
+            <div class="range"><label for="cTrips">Viajes por día <b id="cTripsV" class="num">10</b></label><input id="cTrips" type="range" min="2" max="30" value="10"></div>
+            <div class="range"><label for="cKm">Kilómetros por viaje <b id="cKmV" class="num">6 km</b></label><input id="cKm" type="range" min="2" max="20" value="6"></div>
+            <div class="range"><label for="cPrice">Tu tarifa por km <b id="cPriceV" class="num">₲ 4.000</b></label><input id="cPrice" type="range" min="2500" max="10000" step="100" value="4000"></div>
+            <div class="range"><label for="cDays">Días por semana <b id="cDaysV" class="num">5</b></label><input id="cDays" type="range" min="1" max="7" value="5"></div>
+            <div class="earn-total" aria-live="polite"><span>Tu ganancia estimada por mes</span><b id="cMonth">₲ 0</b><span id="cDay">₲ 0 por día</span></div>
+            <div class="earn-break">
+              <span>Total cobrado a pasajeros (mes)</span><b id="cGross">₲ 0</b>
+              <span>Comisión MovePy 12,5 %</span><b id="cFee">₲ 0</b>
+              <span>Costo de QR y tarjeta</span><b>Lo paga MovePy</b>
+            </div>
+          </div>
+
+          <div class="panel" id="requisitos" aria-labelledby="reqTitle">
+            <h3 id="reqTitle">Requisitos para empezar</h3>
+            <p class="muted">Revisamos cada vehículo por separado antes de habilitarlo. Si un documento vence, te avisamos antes.</p>
+            <div class="req-tabs" role="group" aria-label="Requisitos por categoría">
+              <button type="button" data-req="auto" aria-pressed="true">Automóvil</button>
+              <button type="button" data-req="moto" aria-pressed="false">Motocicleta</button>
+            </div>
+            <p class="req-sub">Documentos</p>
+            <ul class="req-list" id="reqDocs"></ul>
+            <p class="req-sub">Estado y seguridad</p>
+            <ul class="req-list" id="reqSafety"></ul>
+          </div>
+        </div>
+
+        <div class="signup" id="inscripcion">
+          <div class="signup-side">
+            <h3>Inscribite en 2 minutos</h3>
+            <p>Dejanos tus datos y te guiamos en el registro.</p>
+            <ol>
+              <li>Completá este formulario.</li>
+              <li>Registrate en la app MovePy Conductor y cargá tus documentos y las fotos del vehículo.</li>
+              <li>Revisamos tu expediente y te avisamos cuando estés habilitado.</li>
+              <li>Te conectás y empezás a recibir viajes.</li>
+            </ol>
+          </div>
+          <form id="leadForm" novalidate>
+            <label class="full" for="lName"><span>Nombre y apellido</span><input id="lName" name="fullName" type="text" autocomplete="name" placeholder="Ej.: Juan Benítez" required></label>
+            <label for="lPhone"><span>Celular</span><input id="lPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="0981 123 456" required></label>
+            <label for="lCity"><span>Ciudad</span>
+              <select id="lCity" name="city" required>
+                <option value="Asunción">Asunción</option><option>Luque</option><option>San Lorenzo</option><option>Lambaré</option>
+                <option>Fernando de la Mora</option><option>Mariano Roque Alonso</option><option>Capiatá</option><option>Ñemby</option>
+                <option>Limpio</option><option>Villa Elisa</option><option value="Otra">Otra ciudad</option>
+              </select>
+            </label>
+            <label for="lCat"><span>Vehículo</span>
+              <select id="lCat" name="category"><option value="auto">Automóvil</option><option value="moto">Motocicleta</option></select>
+            </label>
+            <label for="lYear"><span>Año del vehículo</span><input id="lYear" name="vehicleYear" type="number" min="1980" max="2100" placeholder="2019"></label>
+            <label class="full" for="lAvail"><span>¿Cuánto tiempo querés manejar?</span>
+              <select id="lAvail" name="availability"><option value="medio_tiempo">Medio tiempo</option><option value="tiempo_completo">Tiempo completo</option><option value="fines_de_semana">Fines de semana</option></select>
+            </label>
+            <label class="check full" for="lConsent"><input id="lConsent" type="checkbox"> <span>Acepto que MovePy me contacte por teléfono o WhatsApp para completar mi registro como conductor.</span></label>
+            <div class="full" style="display:grid;gap:10px">
+              <button class="btn btn-primary" type="submit" id="lSubmit">Quiero manejar con MovePy</button>
+              <p class="form-msg" id="lMsg" role="status"></p>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- Apps instalables -->
+    <section class="section" id="app" aria-labelledby="appTitle">
+      <div class="wrap app-band">
+        <div>
+          <div class="section-head" style="margin-bottom:0">
+            <p class="eyebrow">La app</p>
+            <h2 id="appTitle">Instalala en tu teléfono, sin pasar por la tienda</h2>
+            <p class="lead">MovePy se instala desde el navegador en segundos, ocupa muy poco espacio y siempre está actualizada. En iPhone, abrila en Safari y elegí <b>Agregar a pantalla de inicio</b>.</p>
+          </div>
+          <div class="apps">
+            <div class="app-row">
+              <img src="/shared/icons/pasajero-192.png" alt="">
+              <div><h3>MovePy</h3><p>Para pedir viajes, pagar y seguir tu recorrido.</p></div>
+              <a class="btn btn-primary btn-sm" href="/pasajero/">Abrir e instalar</a>
+            </div>
+            <div class="app-row">
+              <img src="/shared/icons/conductor-192.png" alt="">
+              <div><h3>MovePy Conductor</h3><p>Para recibir viajes, cobrar y retirar tus ganancias.</p></div>
+              <a class="btn btn-primary btn-sm" href="/conductor/">Abrir e instalar</a>
+            </div>
+          </div>
+        </div>
+        <div class="app-photo">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1764347923709-fc48487f2486?auto=format&fit=crop&w=1000&q=80" alt="Teléfono con navegación en el soporte del auto">
+        </div>
+      </div>
+    </section>
+
+    <!-- Cobertura -->
+    <section class="section" aria-labelledby="covTitle" style="padding-top:0">
+      <div class="wrap">
+        <div class="coverage">
+          <img loading="lazy" src="https://images.unsplash.com/photo-1708007736300-89c16fa57b40?auto=format&fit=crop&w=1800&q=80" alt="Palacio de López en Asunción">
+          <div class="inner">
+            <p class="eyebrow" style="color:#c9b9ff">Cobertura</p>
+            <h2 id="covTitle">Empezamos por Asunción y Gran Asunción</h2>
+            <p style="color:rgba(255,255,255,.82)">Estas ciudades ya tienen conductores activos. Sumamos nuevas zonas a medida que se inscriben conductores en cada una.</p>
+            <div class="cities">
+              <span>Asunción</span><span>Luque</span><span>San Lorenzo</span><span>Lambaré</span><span>Fernando de la Mora</span>
+              <span>Mariano Roque Alonso</span><span class="soon">Ciudad del Este · pronto</span><span class="soon">Encarnación · pronto</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preguntas frecuentes -->
+    <section class="section" id="preguntas" aria-labelledby="faqTitle" style="padding-top:0">
+      <div class="wrap faq">
+        <div class="section-head">
+          <p class="eyebrow">Ayuda</p>
+          <h2 id="faqTitle">Preguntas frecuentes</h2>
+          <p class="lead">¿No encontrás tu respuesta? Escribinos desde la sección Ayuda de la app.</p>
+        </div>
+        <div>
+          <details open><summary>¿Cómo se calcula el precio de mi viaje?</summary><p>Cada conductor define su tarifa por kilómetro dentro de los límites de su categoría. El precio es la distancia real por calles por esa tarifa, más un cargo de recogida si lo tiene. Lo ves antes de pedir y queda cerrado al pagar.</p></details>
+          <details><summary>¿Qué pasa si el conductor no acepta o cancelo?</summary><p>Si el conductor rechaza, la solicitud vence o cancelás antes de que empiece el viaje, el importe vuelve completo a tu billetera MovePy, listo para tu próximo viaje.</p></details>
+          <details><summary>¿Cómo cargo saldo por transferencia?</summary><p>Transferí al alias que te mostramos en la app, subí el comprobante (foto o PDF) y te avisamos con una notificación cuando lo acreditamos. También podés cargar al instante con QR o tarjeta.</p></details>
+          <details><summary>Soy conductor, ¿cuándo cobro?</summary><p>Tus ganancias (87,5 % de cada viaje) se acreditan en tu billetera al terminar el viaje. Pedís el retiro desde ₲ 50.000 a tu cuenta bancaria; lo procesamos en días hábiles y te enviamos la referencia y el comprobante.</p></details>
+          <details><summary>¿Qué documentos necesito para manejar?</summary><p>Cédula, registro de conducir vigente, cédula verde del vehículo, habilitación municipal, seguro y fotos actuales del vehículo con la matrícula visible. En moto, además, casco reglamentario para vos y tu acompañante.</p></details>
+          <details><summary>¿MovePy presta el servicio de transporte?</summary><p>MovePy es una plataforma de intermediación: el transporte lo presta el conductor independiente que acepta tu viaje. Leé los <a href="/legal/terminos/">Términos y Condiciones</a> para conocer el detalle.</p></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <div class="cols">
+        <div>
+          <a class="brand" href="#inicio" style="color:#fff">MovePy</a>
+          <p style="margin-top:12px;max-width:34ch">Plataforma de movilidad para Paraguay. Tecnología de Centro Nacional de Información Digital (CNID).</p>
+        </div>
+        <div><h4>Viajar</h4><ul><li><a href="/pasajero/">Pedir un viaje</a></li><li><a href="#pagos">Pagos y billetera</a></li><li><a href="#seguridad">Seguridad</a></li></ul></div>
+        <div><h4>Conducir</h4><ul><li><a href="#inscripcion">Inscribirme</a></li><li><a href="#requisitos">Requisitos</a></li><li><a href="/conductor/">App Conductor</a></li></ul></div>
+        <div><h4>Empresa</h4><ul><li><a href="/legal/terminos/">Términos y Condiciones</a></li><li><span>Política de privacidad (en elaboración)</span></li><li><a href="/admin/">Acceso operación</a></li></ul></div>
+        <div><h4>Contacto</h4><ul><li><a href="https://wa.me/595994854167?text=Hola%2C%20deseo%20m%C3%A1s%20informaci%C3%B3n%20sobre%20MovePy." target="_blank" rel="noopener">WhatsApp +595 994 854 167</a></li><li><span>Asunción, Paraguay</span></li></ul></div>
+      </div>
+      <div class="legal">
+        <span>© <span id="year">2026</span> MovePy · Asunción, Paraguay</span>
+        <span>Fotografías: Unsplash</span>
+      </div>
+    </div>
+  </footer>
+
+  <a class="wa-float" href="https://wa.me/595994854167?text=Hola%2C%20deseo%20m%C3%A1s%20informaci%C3%B3n%20sobre%20MovePy." target="_blank" rel="noopener" aria-label="Escribinos por WhatsApp al +595 994 854 167">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413z"/></svg>
+    <span class="wa-label">Escribinos</span>
+  </a>
+
+  <script type="module" src="/landing/landing.js"></script>
+</body>
+</html>

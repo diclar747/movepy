@@ -1,0 +1,42 @@
+{
+  "lang": "es-PY",
+  "dir": "ltr",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "prefer_related_applications": false,
+  "id": "/admin/",
+  "name": "MovePy Super Admin",
+  "short_name": "MovePy Admin",
+  "description": "Panel de operación de MovePy: verificaciones, viajes, pagos, retiros, soporte y finanzas.",
+  "start_url": "/admin/?source=pwa",
+  "scope": "/admin/",
+  "background_color": "#0c091e",
+  "theme_color": "#21105f",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/shared/icons/admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/shared/icons/admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/shared/icons/admin-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
