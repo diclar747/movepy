@@ -32,6 +32,7 @@ let PlacesService = class PlacesService {
     constructor() {
         this.logger = new common_1.Logger('Places');
         this.catalog = [];
+        this.localities = [];
         this.cache = new Map();
         this.key = process.env.GOOGLE_MAPS_API_KEY;
         this.photon = process.env.PHOTON_URL === 'off' ? null : (process.env.PHOTON_URL || 'https://photon.komoot.io');
@@ -45,6 +46,36 @@ let PlacesService = class PlacesService {
         }
         this.catalog = JSON.parse((0, node_fs_1.readFileSync)(file, 'utf8')).places.map((p) => ({ ...p, source: 'catalog' }));
         this.logger.log(`${this.catalog.length} lugares de referencia de Paraguay cargados`);
+        const loc = (0, node_path_1.join)(process.cwd(), 'data', 'localidades-py.json');
+        if ((0, node_fs_1.existsSync)(loc)) {
+            this.localities = JSON.parse((0, node_fs_1.readFileSync)(loc, 'utf8')).places.map((p) => ({
+                ...p,
+                source: 'catalog',
+                secondary: p.category === 'ciudad'
+                    ? (p.department === p.name ? 'Capital del Paraguay' : `Ciudad · ${p.department}`)
+                    : `${p.category === 'barrio' ? 'Barrio' : 'Localidad'} · ${p.secondary || p.department}`,
+            }));
+            this.logger.log(`${this.localities.length} ciudades, localidades y barrios cargados`);
+        }
+    }
+    score(p, nq, words, near) {
+        const name = norm(p.name);
+        const hay = norm(`${p.name} ${p.secondary} ${p.city ?? ''} ${p.department ?? ''}`);
+        if (!words.length || !words.every((w) => hay.includes(w)))
+            return -1;
+        let sc = 0;
+        if (name === nq)
+            sc += 400;
+        else if (name.startsWith(nq))
+            sc += 300;
+        else if (name.split(/[\s-]+/).some((w) => w.startsWith(words[0])))
+            sc += 200;
+        else if (name.includes(words[0]))
+            sc += 100;
+        sc += p.rank ? (7 - p.rank) * 12 : 60;
+        if (near && p.lat != null)
+            sc -= Math.min(60, (0, maps_service_1.haversineM)(near, p) / 5000);
+        return sc;
     }
     get provider() { return this.key ? 'google' : this.photon ? 'osm' : 'catalog'; }
     popular(near, limit = 8) {
@@ -54,16 +85,25 @@ let PlacesService = class PlacesService {
     async search(q, near) {
         const nq = norm(q);
         const words = nq.split(/\s+/).filter(Boolean);
-        const local = this.withDistance(this.catalog.filter((p) => { const hay = norm(`${p.name} ${p.secondary} ${p.city ?? ''}`); return words.every((w) => hay.includes(w)); }), near).sort((a, b) => Number(norm(b.name).startsWith(nq)) - Number(norm(a.name).startsWith(nq)) || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+        const local = this.withDistance([...this.catalog, ...this.localities]
+            .map((p) => ({ p, sc: this.score(p, nq, words, near) }))
+            .filter((x) => x.sc >= 0)
+            .sort((a, b) => b.sc - a.sc)
+            .map((x) => x.p)
+            .filter((p, i, arr) => !arr.slice(0, i).some((o) => norm(o.name) === norm(p.name) && o.lat != null && p.lat != null && (0, maps_service_1.haversineM)(o, p) < 3000))
+            .slice(0, 12), near);
         let remote = [];
         if (nq.length >= 3)
             remote = await this.remoteSearch(q, near).catch((e) => { this.logger.warn(`búsqueda remota: ${e.message}`); return []; });
-        const out = [...local];
-        for (const r of remote) {
-            if (!out.some((p) => norm(p.name) === norm(r.name) && (p.lat === undefined || r.lat === undefined || (0, maps_service_1.haversineM)(p, r) < 300)))
+        const dup = (a, b) => norm(a.name) === norm(b.name) && (a.lat == null || b.lat == null || (0, maps_service_1.haversineM)(a, b) < 1000);
+        const out = local.slice(0, 6);
+        for (const r of remote)
+            if (out.length < 10 && !out.some((p) => dup(p, r)))
                 out.push(r);
-        }
-        return out.slice(0, 10);
+        for (const p of local.slice(6))
+            if (out.length < 10 && !out.some((o) => dup(o, p)))
+                out.push(p);
+        return out;
     }
     async reverse(p) {
         const k = `rev:${p.lat.toFixed(4)},${p.lng.toFixed(4)}`;
@@ -89,6 +129,10 @@ let PlacesService = class PlacesService {
                 this.logger.warn(`dirección inversa: ${e.message}`);
             }
             const nearest = this.withDistance(this.catalog, p).sort((a, b) => a.distanceM - b.distanceM)[0];
+            const town = this.withDistance(this.localities, p).sort((a, b) => a.distanceM - b.distanceM)[0];
+            if ((!nearest || nearest.distanceM >= 400) && town && town.distanceM < 3000) {
+                return { label: `Cerca de ${town.name}`, secondary: town.secondary, source: 'catalog' };
+            }
             return nearest && nearest.distanceM < 400
                 ? { label: `Cerca de ${nearest.name}`, secondary: nearest.secondary, source: 'catalog' }
                 : { label: 'Ubicación seleccionada', secondary: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, source: 'none' };

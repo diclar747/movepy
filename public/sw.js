@@ -1,6 +1,6 @@
 // Service worker de MovePy (scope "/"): PWA instalable y offline para pasajero, conductor y admin,
 // más notificaciones push (Web Push / VAPID).
-const VERSION = 'movepy-v6';
+const VERSION = 'movepy-v7';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -10,7 +10,7 @@ const PRECACHE = [
   '/pasajero/', '/pasajero/app.js', '/pasajero/app.css', '/pasajero/manifest.webmanifest',
   '/conductor/', '/conductor/app.js', '/conductor/app.css', '/conductor/manifest.webmanifest',
   '/admin/', '/admin/app.js', '/admin/app.css', '/admin/manifest.webmanifest',
-  '/shared/movepy.css', '/shared/movepy.js', '/shared/pwa.js', '/shared/pwa.css', '/shared/theme.js', '/shared/theme-dark.css',
+  '/shared/movepy.css', '/shared/movepy.js', '/shared/pwa.js', '/shared/pwa.css', '/shared/theme.js', '/shared/welcome.js', '/shared/welcome.css', '/shared/theme-dark.css',
   '/shared/icons/pasajero-192.png', '/shared/icons/conductor-192.png', '/shared/icons/admin-192.png', '/shared/icons/badge-96.png',
 ];
 // Terceros que vale la pena guardar (librerías y fuentes versionadas).

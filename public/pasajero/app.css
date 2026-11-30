@@ -599,6 +599,12 @@ textarea.input { height: 76px; padding: 10px 12px; resize: none; font-size: 14px
 .rd-rows .kv.total b { font-weight: 800; }
 .rd-legal { font-size: 11.5px; color: var(--ink-3); text-align: center; padding: 8px 22px 22px; }
 #printArea { display: none; }
+/* modo "Elegí en el mapa": ayuda para ajustar el punto exacto */
+.pick-hint { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--brand-50); color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
+.pick-hint svg { flex: none; color: var(--brand-600); margin-top: 1px; }
+/* Selector Mapa/Satélite debajo de la barra superior */
+#map { --map-ctl-top: calc(env(safe-area-inset-top, 0px) + 76px); }
+
 @media print {
   @page { margin: 14mm; }
   body.printing { background: #fff !important; height: auto; overflow: visible; }

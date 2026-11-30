@@ -50,3 +50,15 @@ La landing y la página de Términos muestran un botón flotante de WhatsApp (ab
 - `public/shared/theme.js` (en `<head>`, sin `defer`) fija `<html data-theme>` antes del primer pintado y cambia el color de la barra del sistema. `public/shared/theme-dark.css` redefine los tokens de `movepy.css` y ajusta mapa (teselas en modo noche), hojas de la PWA y componentes compartidos; cada app tiene su sección "modo oscuro" al final de su `app.css`.
 - Las patentes se mantienen blancas (como las reales) y los paneles de marca siguen en violeta profundo en ambos modos. Los recibos se imprimen siempre en claro.
 - El panel admin no carga `theme.js` y se mantiene en modo claro.
+
+## Presentación de bienvenida (apps Pasajero y Conductor)
+- `public/shared/welcome.js` + `welcome.css`. Al abrir la app sin sesión se muestran 5 secciones a pantalla completa que se recorren con scroll (snap vertical) y, al final, el ingreso con el número de celular. **Saltar** lleva directo al ingreso; los puntos de la derecha permiten ir a cualquier sección.
+- Pasajero: portada · Pedí tu viaje · Seguridad · Pagos · Sumate (conductores y comercios). Conductor: portada · Tu tarifa · Seguridad · Cobros · Sumate en 3 pasos.
+- La primera vez empieza en la portada; las siguientes abre ya en el ingreso (con "Ver la presentación" para volver). Preferencia en `localStorage` `movepy:welcome:{app}`.
+- Fotos de Unsplash (licencia libre) enlazadas; sin conexión se ve el degradado de marca. Tipografía Bricolage Grotesque (títulos) e Inter.
+- El registro de conductor desde la landing (`?registro=1`) va directo al formulario, sin presentación.
+
+## Buscador y mapas
+- Autocompletado con **2.145 ciudades, localidades y barrios** de todo Paraguay (`data/localidades-py.json`, generado con `node scripts/build-localities.mjs` desde OpenStreetMap) más el catálogo de lugares y la búsqueda de calles de OpenStreetMap (Photon) o Google si hay clave. Orden: nombre que empieza igual, ciudades antes que barrios, lo más cercano primero.
+- Al elegir un resultado se abre el mapa centrado ahí (ciudad 14, barrio 15, lugar 17) para mover el pin al punto exacto y confirmar.
+- Todos los mapas tienen el selector **Mapa / Satélite**: OpenStreetMap con nombres de calles, o imágenes Esri World Imagery con las capas de referencia de calles (World Transportation) y lugares (World Boundaries and Places). La elección se recuerda en `movepy:maplayer`. Para tráfico alto en producción conviene una cuenta de Esri/ArcGIS o Google Maps con contrato.

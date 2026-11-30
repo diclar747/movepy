@@ -50,7 +50,7 @@ export function myLocation({ timeoutMs = 10000 } = {}) {
     );
   });
 }
-export const PLACE_ICON = { shopping: 'card', salud: 'plus', educacion: 'file', transporte: 'nav', turismo: 'flag', plaza: 'sparkles', ciudad: 'home', barrio: 'home', estadio: 'activity', oficinas: 'card', mercado: 'card', comida: 'sparkles', hotel: 'home', club: 'activity' };
+export const PLACE_ICON = { shopping: 'card', salud: 'plus', educacion: 'file', transporte: 'nav', turismo: 'flag', plaza: 'sparkles', ciudad: 'flag', barrio: 'home', localidad: 'pin', estadio: 'activity', oficinas: 'card', mercado: 'card', comida: 'sparkles', hotel: 'home', club: 'activity' };
 /** Dibuja la geometría real de la ruta si la cotización la trae; si no, una curva aproximada. */
 export function routeGeometry(map, geometry, a, b, opts = {}) {
   if (!map) return null;
@@ -245,13 +245,70 @@ export function connectSocket(session, onEvent) {
 // CARTO dejó de servir teselas sin clave; OSM se usa en desarrollo respetando su política de uso
 // (tráfico bajo, atribución visible). En producción usar Google Maps (docs/02) o un proveedor con contrato.
 export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export function createMap(el, { center = CENTER, zoom = 14, zoomControl = false } = {}) {
+// Satélite: imágenes Esri World Imagery con capas de referencia de calles (World Transportation) y de lugares
+// (World Boundaries and Places), así se leen nombres de calles, barrios y ciudades sobre la foto.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const LAYER_KEY = 'movepy:maplayer';
+/** Capa elegida por el usuario ("map" | "sat"), recordada en el dispositivo y compartida por todos los mapas. */
+export function mapLayerPref() { try { return localStorage.getItem(LAYER_KEY) === 'sat' ? 'sat' : 'map'; } catch { return 'map'; } }
+function makeLayers() {
+  return {
+    map: L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '© OpenStreetMap', className: 'mp-tiles' }),
+    sat: L.layerGroup([
+      L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18, className: 'mp-sat', attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics' }),
+      L.tileLayer(`${ESRI}/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18, className: 'mp-sat-ref' }),
+      L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18, className: 'mp-sat-ref' }),
+    ]),
+  };
+}
+/** Botón Mapa / Satélite. `position`: esquina de Leaflet ('topright', 'bottomright'…). */
+function layerSwitch(map, layers, position) {
+  const Ctl = L.Control.extend({
+    onAdd() {
+      const box = L.DomUtil.create('div', 'mp-layer-switch');
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', 'Tipo de mapa');
+      box.innerHTML = `<button type="button" data-layer="map" aria-label="Mapa de calles"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg><span>Mapa</span></button>`
+        + `<button type="button" data-layer="sat" aria-label="Vista satelital"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>Satélite</span></button>`;
+      L.DomEvent.disableClickPropagation(box);
+      L.DomEvent.disableScrollPropagation(box);
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-layer]'); if (!b) return;
+        map.setLayerKind(b.dataset.layer, true);
+      });
+      return box;
+    },
+  });
+  const ctl = new Ctl({ position });
+  ctl.addTo(map);
+  return ctl;
+}
+/**
+ * Mapa Leaflet con capas Mapa (OpenStreetMap, nombres de calles) y Satélite (con nombres de calles y lugares).
+ * `layerSwitch`: muestra el selector (por defecto arriba a la derecha); `map.setLayerKind('sat')` cambia por código.
+ */
+export function createMap(el, { center = CENTER, zoom = 14, zoomControl = false, layerSwitch: sw = 'topright' } = {}) {
   if (typeof window.L === 'undefined') {
     el.innerHTML = `<div class="center" style="height:100%;color:var(--ink-3);font-size:13px;padding:20px;text-align:center">Mapa no disponible sin conexión a internet</div>`;
     return null;
   }
   const map = L.map(el, { zoomControl, attributionControl: true }).setView([center.lat, center.lng], zoom);
-  L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '© OpenStreetMap', className: 'mp-tiles' }).addTo(map);
+  const layers = makeLayers();
+  let kind = null;
+  map.setLayerKind = (k, remember = false) => {
+    k = k === 'sat' ? 'sat' : 'map';
+    if (k !== kind) {
+      if (kind) map.removeLayer(layers[kind]);
+      layers[k].addTo(map);
+      kind = k;
+      el.classList.toggle('is-sat', k === 'sat');
+    }
+    el.querySelectorAll('.mp-layer-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layer === k)));
+    if (remember) { try { localStorage.setItem(LAYER_KEY, k); } catch { /* sin almacenamiento */ } }
+  };
+  map.getLayerKind = () => kind;
+  if (sw) layerSwitch(map, layers, sw);
+  map.setLayerKind(mapLayerPref());
   return map;
 }
 export function vehicleMarker(map, pos, { category = 'auto', me = false, dim = false } = {}) {

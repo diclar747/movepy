@@ -176,6 +176,14 @@ body.embedded .phone { width: 100%; height: 100dvh; border-radius: 0; box-shadow
 /* Suaviza el estilo de OSM para que el mapa no compita con la interfaz. */
 .mp-tiles { filter: saturate(.55) brightness(1.04) contrast(.92); }
 .leaflet-control-attribution { font-size: 10px !important; background: rgba(255, 255, 255, .7) !important; }
+.map.is-sat { background: #1d2a1f; }
+/* Selector Mapa / Satélite. Cada app puede bajarlo con --map-ctl-top / --map-ctl-right si tiene barras encima del mapa. */
+.leaflet-top.leaflet-right .mp-layer-switch { margin-top: var(--map-ctl-top, 10px); margin-right: var(--map-ctl-right, 10px); }
+.leaflet-bottom.leaflet-right .mp-layer-switch { margin-bottom: var(--map-ctl-bottom, 10px); margin-right: var(--map-ctl-right, 10px); }
+.mp-layer-switch { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-raised, #fff); box-shadow: 0 4px 14px rgba(20, 14, 40, .18); border: 1px solid var(--line); }
+.mp-layer-switch button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-2); font: 600 12px var(--font); cursor: pointer; }
+.mp-layer-switch button[aria-pressed="true"] { background: var(--brand-600); color: #fff; }
+.mp-layer-switch button:focus-visible { outline: 2px solid var(--brand-400); outline-offset: 1px; }
 .mp-marker { display: grid; place-items: center; }
 .mp-vehicle { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 4px 12px rgba(33, 16, 95, .28); border: 2px solid var(--brand-600); color: var(--brand-700); transition: transform .8s var(--ease); }
 .mp-vehicle.me { background: var(--brand-600); color: #fff; border-color: #fff; }

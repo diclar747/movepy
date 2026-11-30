@@ -15,6 +15,9 @@ export interface Place {
   lng?: number;
   distanceM?: number;
   source: 'catalog' | 'osm' | 'google';
+  /** Solo localidades: 1 ciudad … 6 caserío (orden en el autocompletado). */
+  rank?: number;
+  department?: string;
 }
 
 /** Rectángulo de Paraguay (lng/lat) para limitar resultados. */
@@ -39,6 +42,8 @@ const OSM_CATEGORY: Record<string, string> = {
 export class PlacesService implements OnModuleInit {
   private readonly logger = new Logger('Places');
   private catalog: Place[] = [];
+  /** Ciudades, localidades y barrios de todo Paraguay (data/localidades-py.json, OpenStreetMap). */
+  private localities: Place[] = [];
   private readonly cache = new Map<string, { at: number; value: unknown }>();
   private readonly key = process.env.GOOGLE_MAPS_API_KEY;
   private readonly photon = process.env.PHOTON_URL === 'off' ? null : (process.env.PHOTON_URL || 'https://photon.komoot.io');
@@ -49,6 +54,35 @@ export class PlacesService implements OnModuleInit {
     if (!existsSync(file)) { this.logger.warn('Sin data/places-py.json (node scripts/build-places-catalog.mjs)'); return; }
     this.catalog = JSON.parse(readFileSync(file, 'utf8')).places.map((p: any) => ({ ...p, source: 'catalog' }));
     this.logger.log(`${this.catalog.length} lugares de referencia de Paraguay cargados`);
+    const loc = join(process.cwd(), 'data', 'localidades-py.json');
+    if (existsSync(loc)) {
+      this.localities = JSON.parse(readFileSync(loc, 'utf8')).places.map((p: any) => ({
+        ...p,
+        source: 'catalog',
+        secondary: p.category === 'ciudad'
+          ? (p.department === p.name ? 'Capital del Paraguay' : `Ciudad · ${p.department}`)
+          : `${p.category === 'barrio' ? 'Barrio' : 'Localidad'} · ${p.secondary || p.department}`,
+      }));
+      this.logger.log(`${this.localities.length} ciudades, localidades y barrios cargados`);
+    }
+  }
+
+  /**
+   * Puntaje de coincidencia: nombre igual > empieza igual > alguna palabra empieza igual > contiene;
+   * a igual coincidencia, ciudades antes que barrios y localidades, y lo más cercano primero.
+   */
+  private score(p: Place, nq: string, words: string[], near?: LatLng): number {
+    const name = norm(p.name);
+    const hay = norm(`${p.name} ${p.secondary} ${p.city ?? ''} ${p.department ?? ''}`);
+    if (!words.length || !words.every((w) => hay.includes(w))) return -1;
+    let sc = 0;
+    if (name === nq) sc += 400;
+    else if (name.startsWith(nq)) sc += 300;
+    else if (name.split(/[\s-]+/).some((w) => w.startsWith(words[0]))) sc += 200;
+    else if (name.includes(words[0])) sc += 100;
+    sc += p.rank ? (7 - p.rank) * 12 : 60; // lugares del catálogo (shoppings, hospitales…) pesan como una ciudad
+    if (near && p.lat != null) sc -= Math.min(60, haversineM(near, p as LatLng) / 5000); // −1 punto cada 5 km
+    return sc;
   }
 
   get provider() { return this.key ? 'google' : this.photon ? 'osm' : 'catalog'; }
@@ -63,17 +97,25 @@ export class PlacesService implements OnModuleInit {
     const nq = norm(q);
     const words = nq.split(/\s+/).filter(Boolean);
     const local = this.withDistance(
-      this.catalog.filter((p) => { const hay = norm(`${p.name} ${p.secondary} ${p.city ?? ''}`); return words.every((w) => hay.includes(w)); }),
+      [...this.catalog, ...this.localities]
+        .map((p) => ({ p, sc: this.score(p, nq, words, near) }))
+        .filter((x) => x.sc >= 0)
+        .sort((a, b) => b.sc - a.sc)
+        .map((x) => x.p)
+        // mismo nombre a menos de 3 km (catálogo y localidades, o nodos repetidos en OSM): queda el de mejor puntaje
+        .filter((p, i, arr) => !arr.slice(0, i).some((o) => norm(o.name) === norm(p.name) && o.lat != null && p.lat != null && haversineM(o as LatLng, p as LatLng) < 3000))
+        .slice(0, 12),
       near,
-    ).sort((a, b) => Number(norm(b.name).startsWith(nq)) - Number(norm(a.name).startsWith(nq)) || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+    );
     let remote: Place[] = [];
     if (nq.length >= 3) remote = await this.remoteSearch(q, near).catch((e) => { this.logger.warn(`búsqueda remota: ${e.message}`); return []; });
-    // Sin duplicados: mismo nombre a menos de 300 m.
-    const out = [...local];
-    for (const r of remote) {
-      if (!out.some((p) => norm(p.name) === norm(r.name) && (p.lat === undefined || r.lat === undefined || haversineM(p as LatLng, r as LatLng) < 300))) out.push(r);
-    }
-    return out.slice(0, 10);
+    // Primero las mejores coincidencias propias, después calles y lugares de OSM/Google, y se completa hasta 10.
+    // Sin duplicados: mismo nombre a menos de 1 km.
+    const dup = (a: Place, b: Place) => norm(a.name) === norm(b.name) && (a.lat == null || b.lat == null || haversineM(a as LatLng, b as LatLng) < 1000);
+    const out = local.slice(0, 6);
+    for (const r of remote) if (out.length < 10 && !out.some((p) => dup(p, r))) out.push(r);
+    for (const p of local.slice(6)) if (out.length < 10 && !out.some((o) => dup(o, p))) out.push(p);
+    return out;
   }
 
   async reverse(p: LatLng): Promise<{ label: string; secondary: string; source: string }> {
@@ -97,6 +139,10 @@ export class PlacesService implements OnModuleInit {
         this.logger.warn(`dirección inversa: ${(e as Error).message}`);
       }
       const nearest = this.withDistance(this.catalog, p).sort((a, b) => a.distanceM! - b.distanceM!)[0];
+      const town = this.withDistance(this.localities, p).sort((a, b) => a.distanceM! - b.distanceM!)[0];
+      if ((!nearest || nearest.distanceM! >= 400) && town && town.distanceM! < 3000) {
+        return { label: `Cerca de ${town.name}`, secondary: town.secondary, source: 'catalog' };
+      }
       return nearest && nearest.distanceM! < 400
         ? { label: `Cerca de ${nearest.name}`, secondary: nearest.secondary, source: 'catalog' }
         : { label: 'Ubicación seleccionada', secondary: `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`, source: 'none' };

@@ -5,6 +5,7 @@ import {
   searchPlaces, reversePlace, placeDetails, myLocation, PLACE_ICON, routeGeometry,
   relTime, enablePush, resumePush, pushPermission,
 } from '/shared/movepy.js';
+import { renderWelcome } from '/shared/welcome.js';
 
 // ======================================================================
 // Estado
@@ -199,8 +200,58 @@ const ROADS = `<svg class="login-roads" viewBox="0 0 400 320" preserveAspectRati
   <path d="M300-20c-20 120 40 200 0 340" stroke-width="7"/><path d="M-20 90h450" stroke-width="5"/><path d="M-20 150c120 10 250-30 450 0" stroke-width="3"/>
   <path d="M200-20v360" stroke-width="3" stroke-dasharray="2 12"/></g><g fill="#fff"><circle cx="220" cy="220" r="9"/><circle cx="96" cy="90" r="6"/><circle cx="318" cy="150" r="6"/></g></svg>`;
 
+// Presentación de bienvenida: 5 secciones con scroll y, al final, el ingreso con el número (shared/welcome.js).
+const IMG = (id, w = 1200) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`;
+const WELCOME = () => ({
+  slides: [
+    {
+      kind: 'hero', eyebrow: 'Asunción y todo Paraguay', title: 'Tu ciudad,<br><em>a un toque.</em>',
+      text: 'Autos y motos con conductores verificados. Sabés el precio antes de salir y pagás desde el celular.',
+      img: IMG('photo-1646837599653-e39f2be8a310', 1400), alt: 'Avenida de la ciudad iluminada de noche',
+      chips: [['shield', 'Conductores verificados'], ['star', 'Calificación 4,8'], ['lock', 'PIN en cada viaje']],
+    },
+    {
+      eyebrow: 'Pedí tu viaje', title: 'Decí a dónde, <em>te llevamos</em>',
+      text: 'Buscá cualquier ciudad, barrio o calle de Paraguay y marcá el punto exacto en el mapa o en satélite.',
+      img: IMG('photo-1528033978085-52f315289665'), alt: 'Persona usando una aplicación de mapas en el teléfono',
+      points: [['search', 'Todo Paraguay en el buscador', 'Ciudades, barrios, calles y lugares'], ['route', 'Compará antes de pedir', 'Precio, tiempo de llegada y calificación'], ['car', 'Auto o moto', 'Elegís el vehículo que más te conviene']],
+      mock: `<div class="wl-mock"><div class="wl-mock-route"><i></i><span>Centro de Asunción</span><em>→</em><i class="d"></i><span>Shopping del Sol</span></div>
+        <div class="wl-mock-opts"><div class="wl-mock-opt on"><span class="v">${icon('car', 17)}</span><span class="n"><b>Auto · Carlos</b><small>llega en 4 min · ★ 4,9</small></span><span class="p">₲ 31.400</span></div>
+        <div class="wl-mock-opt"><span class="v">${icon('moto', 17)}</span><span class="n"><b>Moto · Diego</b><small>llega en 2 min · ★ 4,8</small></span><span class="p">₲ 18.900</span></div></div></div>`,
+    },
+    {
+      eyebrow: 'Seguridad', title: 'Viajá tranquilo, <em>de punta a punta</em>',
+      img: IMG('photo-1773063449875-332dff62b6e3'), alt: 'Conductor manejando con una pasajera en el asiento trasero',
+      points: [['shield', 'Conductores y vehículos verificados', 'Documentos e inspección antes del primer viaje'], ['lock', 'PIN de inicio', 'El viaje arranca solo con tu código'], ['share', 'Compartí tu viaje en vivo', 'Tu familia ve la ruta en tiempo real']],
+      mock: `<div class="wl-mock"><div class="wl-mock-row"><span class="wl-mock-badge">${icon('check-circle', 18)}</span>
+        <span style="min-width:0"><b style="display:block;font-size:13px">Conductor verificado</b><small style="color:#7a7491">Toyota Vitz · ABC 123</small></span>
+        <span class="wl-mock-pin"><b>4</b><b>8</b><b>2</b><b>7</b></span></div></div>`,
+    },
+    {
+      eyebrow: 'Pagos', title: 'Precio cerrado, <em>pagás como quieras</em>',
+      img: IMG('photo-1764347923709-fc48487f2486'), alt: 'Teléfono con navegación en el soporte del auto',
+      points: [['wallet', 'Saldo MovePy', 'Recargás por transferencia y pagás al instante'], ['card', 'QR o tarjeta', 'Pagos seguros con WinSap'], ['receipt', 'Sin sorpresas', 'El precio no cambia en el camino']],
+      mock: `<div class="wl-mock"><div class="wl-mock-row" style="margin-bottom:9px"><span style="flex:1"><small style="color:#7a7491;display:block">Total del viaje</small><b style="font:800 20px/1.1 var(--wl-display);letter-spacing:-.03em">₲ 31.400</b></span><span class="wl-mock-badge">${icon('lock', 17)}</span></div>
+        <div class="wl-mock-pay"><span class="on">${icon('wallet', 14)} Saldo</span><span>${icon('card', 14)} QR</span><span>${icon('card', 14)} Tarjeta</span><span>${icon('dollar', 14)} Efectivo</span></div></div>`,
+    },
+    {
+      eyebrow: 'Sumate', title: '¿Manejás o tenés <em>un negocio?</em>',
+      text: 'MovePy también es para quienes quieren generar ingresos.',
+      img: IMG('photo-1549915248-523e65cb5b04'), alt: 'Motocicleta circulando por una calle de la ciudad',
+      roles: [
+        { tag: 'Conductores', title: 'Manejá y ganá', text: 'Vos fijás tu tarifa y te quedás con el 87,5 % de cada viaje.', cta: 'Quiero ser conductor', href: '/conductor/?registro=1', img: IMG('photo-1667020854803-0305af085242', 300), alt: 'Conductor sonriente al volante de su auto' },
+        { tag: 'Próximamente', soon: true, title: 'Envíos para tu negocio', text: 'Vendedores y comercios: entregas en moto y fletes en la ciudad.', cta: 'Muy pronto', img: IMG('photo-1607130232670-52123ba5be5c', 300), alt: 'Repartidor en moto con caja de envíos' },
+      ],
+    },
+  ],
+  loginTitle: 'Empezá a <em>moverte</em>',
+  loginText: 'Ingresá con tu celular. Te mandamos un código por WhatsApp.',
+});
+
 function renderLogin(step = 'phone', ctx = {}) {
   document.body.classList.add('login-mode');
+  if (step === 'phone') { renderWelcome(root, { app: 'pasajero', ...WELCOME(), loginHtml: phoneStep() }); return; }
+  document.body.classList.remove('welcome-mode');
   root.innerHTML = `<div class="login">
     <div class="login-hero">${ROADS}
       <div class="login-logo">${logo(54, true)}</div>
@@ -269,7 +320,7 @@ async function verify(btn) {
 // Estructura principal
 // ======================================================================
 function renderMain() {
-  document.body.classList.remove('login-mode');
+  document.body.classList.remove('login-mode', 'welcome-mode');
   root.innerHTML = `<div class="main">
     <div class="pages">
       <section class="page page-home" data-page="home">
@@ -601,7 +652,8 @@ const SHEETS = {
     <p class="xs muted strong" style="text-transform:uppercase;letter-spacing:.05em">${S.pickTarget === 'origin' ? 'Punto de partida' : 'Destino'}</p>
     <h3 class="h-title" id="pickName" style="font-size:19px;margin-top:2px">Mové el mapa</h3>
     <p class="small muted" id="pickArea">Tocá o arrastrá el mapa para ubicar el pin</p>
-    <button class="btn primary lg block" style="margin-top:14px" data-act="pick-confirm">${icon('check', 18)} Confirmar ${S.pickTarget === 'origin' ? 'partida' : 'destino'}</button>`,
+    <div class="pick-hint">${icon('pin', 15)}<span>Arrastrá el mapa hasta que el pin quede en la puerta exacta. Podés cambiar a <b>Satélite</b> arriba a la derecha.</span></div>
+    <button class="btn primary lg block" style="margin-top:12px" data-act="pick-confirm">${icon('check', 18)} Confirmar ${S.pickTarget === 'origin' ? 'partida' : 'destino'}</button>`,
 
   options: () => {
     const q = S.quote;
@@ -896,8 +948,10 @@ async function chooseResult(i) {
     if (lat == null) { toast('No pudimos ubicar ese lugar. Probá con otro.', 'danger'); return; }
   }
   const place = { lat, lng, name: r.name, area: r.secondary || '' };
-  closeOverlay();
-  if (field === 'origin') setOrigin(place); else setDest(place);
+  // El resultado es una referencia: se abre el mapa ahí para mover el pin al punto exacto y confirmar.
+  // Ciudades y barrios se ven más de lejos; un lugar puntual (shopping, calle) bien de cerca.
+  const zoom = r.category === 'ciudad' ? 14 : ['barrio', 'localidad'].includes(r.category) ? 15 : 17;
+  startPick(field, place, { seed: place, zoom });
 }
 function setOrigin(p) {
   S.origin = p; S.idemKey = null; S.nearCache = null;
@@ -910,13 +964,16 @@ function setDest(p) {
   S.dest = p; S.idemKey = null; S.geometry = null;
   setView('options'); loadQuote();
 }
-function startPick(target, at) {
+/** `seed`: lugar elegido en el buscador; mientras el pin no se aleje de él se conserva su nombre. */
+function startPick(target, at, { seed = null, zoom = 16 } = {}) {
   closeOverlay(true);
   S.pickTarget = target; S.pickReturn = S.view === 'options' ? 'options' : 'home';
+  S.pickSeed = seed;
   setView('pick');
   const c = at || (target === 'origin' ? S.origin : S.dest || S.origin);
-  requestAnimationFrame(() => map?.setView([c.lat, c.lng], 16, { animate: true }));
+  requestAnimationFrame(() => map?.setView([c.lat, c.lng], zoom, { animate: true }));
 }
+const nearSeed = (p) => S.pickSeed && dist(S.pickSeed, p) < 25;
 let pickSeq = 0, pickLabel = null;
 /** Dirección del punto bajo el pin (reverse geocoding del backend). */
 async function updatePickLabel() {
@@ -924,6 +981,13 @@ async function updatePickLabel() {
   const c = map.getCenter(), p = { lat: c.lat, lng: c.lng }, seq = ++pickSeq;
   const n = $('#pickName'), a = $('#pickArea'), l = $('#pickLabel'), btn = $('[data-act="pick-confirm"]');
   if (l) l.textContent = S.pickTarget === 'origin' ? 'Partida' : 'Destino';
+  if (nearSeed(p)) {
+    pickLabel = { ...p, name: S.pickSeed.name, area: S.pickSeed.area };
+    if (n) n.textContent = S.pickSeed.name;
+    if (a) a.textContent = S.pickSeed.area || 'Mové el mapa para ubicar el punto exacto';
+    if (btn) btn.disabled = false;
+    return;
+  }
   if (n) n.innerHTML = '<span class="skeleton" style="display:inline-block;width:180px;height:20px"></span>';
   if (a) a.textContent = 'Buscando la dirección…';
   pickLabel = null;
@@ -939,7 +1003,8 @@ async function updatePickLabel() {
 async function confirmPick() {
   if (!map) return;
   const c = map.getCenter(), p = { lat: c.lat, lng: c.lng };
-  const lbl = pickLabel && dist(pickLabel, p) < 3 ? pickLabel : { ...p, ...(await labelFor(p)) };
+  const lbl = nearSeed(p) ? { ...p, name: S.pickSeed.name, area: S.pickSeed.area }
+    : pickLabel && dist(pickLabel, p) < 3 ? pickLabel : { ...p, ...(await labelFor(p)) };
   if (lbl.outside) { toast('Ese punto está fuera de Paraguay. MovePy funciona solo en Paraguay.', 'danger'); return; }
   const place = { lat: p.lat, lng: p.lng, name: lbl.name, area: lbl.area };
   if (S.pickTarget === 'origin') setOrigin(place); else setDest(place);

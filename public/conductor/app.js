@@ -5,6 +5,7 @@ import {
   createSession, createApi, connectSocket, createMap, vehicleMarker, pinMarker, routeLine, badge, STATUS_ES,
   uploadFile, privateFileUrl, enablePush, resumePush, pushPermission,
 } from '/shared/movepy.js';
+import { renderWelcome } from '/shared/welcome.js';
 
 const QS = new URLSearchParams(location.search);
 if (QS.get('embed') === '1') document.body.classList.add('embedded');
@@ -235,9 +236,57 @@ const errorCard = (msg, id) => `<div class="card empty"><div class="icon-tile dv
 // ---------------------------------------------------------------------------
 // Login
 // ---------------------------------------------------------------------------
+// Presentación de bienvenida para conductores (shared/welcome.js): 5 secciones con scroll y el ingreso al final.
+const IMG = (id, w = 1200) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=80`;
+const WELCOME = () => ({
+  slides: [
+    {
+      kind: 'hero', eyebrow: 'MovePy para conductores', title: 'Manejá cuando quieras.<br><em>Ganá con MovePy.</em>',
+      text: 'Elegís tus horarios y tu tarifa. Cobrás cada viaje asegurado y retirás a tu cuenta bancaria.',
+      img: IMG('photo-1667020854803-0305af085242', 1400), alt: 'Conductor sonriente al volante de su auto',
+      chips: [['wallet', 'Vos recibís el 87,5 %'], ['shield', 'Cobro asegurado'], ['clock', 'Tus horarios']],
+    },
+    {
+      eyebrow: 'Tu tarifa', title: 'Vos ponés <em>el precio por km</em>',
+      text: 'Configurás tu tarifa dentro de los límites de MovePy y el pasajero ve el precio cerrado antes de pedir.',
+      img: IMG('photo-1764347923709-fc48487f2486'), alt: 'Teléfono con navegación en el soporte del auto',
+      points: [['dollar', 'Tarifa propia', 'Precio por km, mínimo y costo de búsqueda'], ['route', 'Precio cerrado', 'Sin discusiones al llegar'], ['car', 'Auto o moto', 'Registrás uno o más vehículos']],
+      mock: `<div class="wl-mock"><div class="wl-mock-earn"><span><small>Ganancias de hoy</small><b>₲ 285.000</b><small style="margin:4px 0 0">9 viajes · 6 h conectado</small></span>
+        <span class="wl-mock-bars"><i style="height:38%"></i><i style="height:55%"></i><i style="height:42%"></i><i style="height:70%"></i><i style="height:62%"></i><i style="height:88%"></i><i style="height:100%"></i></span></div></div>`,
+    },
+    {
+      eyebrow: 'Seguridad', title: 'Viajes verificados, <em>de los dos lados</em>',
+      img: IMG('photo-1773063449875-332dff62b6e3'), alt: 'Conductor manejando con una pasajera en el asiento trasero',
+      points: [['user', 'Pasajeros identificados', 'Cada cuenta valida su número por WhatsApp'], ['lock', 'PIN de inicio', 'El viaje arranca con el código del pasajero'], ['sos', 'Ayuda en el viaje', 'Soporte y alerta de seguridad a un toque']],
+      mock: `<div class="wl-mock"><div class="wl-mock-row"><span class="wl-mock-badge">${icon('check-circle', 18)}</span>
+        <span style="min-width:0"><b style="display:block;font-size:13px">Pedile el PIN a Ana</b><small style="color:#7a7491">Recogida en Shopping del Sol</small></span>
+        <span class="wl-mock-pin"><b>4</b><b>8</b><b>2</b><b>7</b></span></div></div>`,
+    },
+    {
+      eyebrow: 'Cobros', title: 'Cobrás siempre, <em>retirás cuando quieras</em>',
+      img: IMG('photo-1546402500-a0a8235ee68b'), alt: 'Persona revisando su teléfono en una calle céntrica',
+      points: [['card', 'Cobro antes del viaje', 'Saldo, QR o tarjeta: el pasajero ya pagó'], ['wallet', 'Billetera MovePy', 'Tus ganancias acumuladas al instante'], ['send', 'Retiros a tu banco', 'Transferencia a tu cuenta, con comprobante']],
+      mock: `<div class="wl-mock"><div class="wl-mock-row"><span style="flex:1"><small style="color:#7a7491;display:block">Disponible para retirar</small><b style="font:800 20px/1.1 var(--wl-display);letter-spacing:-.03em">₲ 1.240.000</b></span>
+        <span class="wl-mock-pay" style="display:flex"><span class="on">${icon('send', 14)} Retirar</span></span></div></div>`,
+    },
+    {
+      eyebrow: 'Sumate', title: 'Empezá en <em>3 pasos</em>',
+      img: IMG('photo-1549915248-523e65cb5b04'), alt: 'Motocicleta circulando por una calle de la ciudad',
+      points: [['user', '1 · Creá tu cuenta', 'Con tu celular, en un minuto'], ['file', '2 · Cargá documentos y vehículo', 'Cédula, licencia, cédula verde, seguro y fotos'], ['check-circle', '3 · Verificación y a manejar', 'Te avisamos apenas estés aprobado']],
+    },
+  ],
+  loginTitle: 'Empezá a <em>ganar</em>',
+  loginText: 'Ingresá o registrate con tu celular. Te mandamos un código por WhatsApp.',
+});
+
 function renderLogin(step = 'phone', ctx = {}) {
   teardown();
   root.className = 'phone dv-auth';
+  if (step === 'phone' && !ENTRY.registro) {
+    renderWelcome(root, { app: 'conductor', ...WELCOME(), loginHtml: phoneStepHtml(), loginClass: 'dv-login-card', onLogin: () => bindPhoneStep() });
+    return;
+  }
+  document.body.classList.remove('welcome-mode');
   root.innerHTML = `
     <div class="dv-login">
       <div class="dv-hero">
@@ -495,7 +544,7 @@ const TABS = [
 ];
 
 function renderShell() {
-  root.className = 'phone dv-app';
+  root.className = 'phone dv-app'; document.body.classList.remove('login-mode', 'welcome-mode');
   root.innerHTML = `
     <div class="app-body dv-body">
       <section class="dv-view dv-home" data-view="home">

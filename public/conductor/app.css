@@ -662,3 +662,7 @@ textarea.dv-textarea { height: auto; min-height: 104px; }
 [data-theme="dark"] .dv-ph-spin { background: rgba(15,13,23,.55); }
 /* anillo de foco: --brand-200 casi no se ve sobre fondo oscuro */
 [data-theme="dark"] .btn:focus-visible, [data-theme="dark"] .dv-demo:focus-visible, [data-theme="dark"] .switch:focus-visible, [data-theme="dark"] .chip:focus-visible, [data-theme="dark"] .dv-tabbar button:focus-visible { outline-color: var(--brand-400); }
+
+/* Selector Mapa/Satélite debajo de la tarjeta de estado */
+#map { --map-ctl-top: calc(env(safe-area-inset-top, 0px) + 172px); }
+
