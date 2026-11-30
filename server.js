@@ -23,4 +23,46 @@ if (process.env.SKIP_MIGRATIONS !== 'true') {
   console.log('[server] aplicando migraciones…');
   run(['scripts/db-migrate.mjs']);
 }
-require('./dist/main.js');
+
+/**
+ * Claves internas: si no vienen como variables de entorno, se generan una sola vez y se guardan en la tabla
+ * app_secrets (migración 006), así sobreviven a reinicios y redespliegues sin que nadie tenga que copiarlas.
+ * Una variable de entorno con valor siempre tiene prioridad.
+ */
+async function ensureSecrets() {
+  const { randomBytes } = require('node:crypto');
+  const pg = require('pg');
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    const exists = await client.query(`SELECT to_regclass('public.app_secrets') AS t`);
+    if (!exists.rows[0].t) return;
+    const stored = Object.fromEntries((await client.query('SELECT name, value FROM app_secrets')).rows.map((r) => [r.name, r.value]));
+    const keep = async (name, make) => {
+      if (!stored[name]) {
+        // ON CONFLICT: si dos procesos arrancan a la vez, gana el primero y ambos usan el mismo valor.
+        await client.query('INSERT INTO app_secrets(name, value) VALUES ($1, $2) ON CONFLICT (name) DO NOTHING', [name, make()]);
+        stored[name] = (await client.query('SELECT value FROM app_secrets WHERE name = $1', [name])).rows[0].value;
+        console.log(`[server] clave interna ${name} generada y guardada`);
+      }
+      return stored[name];
+    };
+    for (const name of ['JWT_ACCESS_SECRET', 'OTP_SECRET', 'WINSAP_WEBHOOK_KEY']) {
+      if (!process.env[name]) process.env[name] = await keep(name, () => randomBytes(48).toString('base64url'));
+    }
+    // Push: sin VAPID_PRIVATE_KEY se usa un par propio (la clave pública debe corresponder a la privada).
+    if (!process.env.VAPID_PRIVATE_KEY) {
+      const pair = JSON.parse(await keep('VAPID_KEYS', () => JSON.stringify(require('web-push').generateVAPIDKeys())));
+      process.env.VAPID_PUBLIC_KEY = pair.publicKey;
+      process.env.VAPID_PRIVATE_KEY = pair.privateKey;
+      if (!process.env.VAPID_SUBJECT) process.env.VAPID_SUBJECT = 'mailto:soporte@movepy.com.py';
+    }
+  } finally {
+    await client.end();
+  }
+}
+
+(async () => {
+  if (process.env.DATABASE_URL) await ensureSecrets();
+  require('./dist/main.js');
+})().catch((err) => { console.error('[server] no se pudo iniciar:', err); process.exit(1); });

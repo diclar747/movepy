@@ -37,6 +37,8 @@ Nunca subir valores reales al repositorio: se cargan en el panel del servidor.
 | `OTP_MAX_PER_WINDOW` | `3` |
 | `UPLOADS_DIR` | `/app/.data/uploads` (ya fijado en la imagen) |
 
+Si `JWT_ACCESS_SECRET`, `OTP_SECRET`, `WINSAP_WEBHOOK_KEY` o `VAPID_PRIVATE_KEY` no se definen, `server.js` los genera en el primer arranque y los guarda en la tabla `app_secrets` (migración 006); una variable de entorno con valor siempre tiene prioridad.
+
 No definir en producción: `OTP_DEV_ECHO`, `DEMO_FLEET`, `PG_SUPERUSER_PASSWORD`, `WINSA_*` (simulador de desarrollo).
 
 ## Código de acceso por WhatsApp
