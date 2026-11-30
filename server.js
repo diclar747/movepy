@@ -47,11 +47,16 @@ async function ensureSecrets() {
       }
       return stored[name];
     };
+    // Un valor corto (ej. un carácter de relleno en el panel) no es una clave segura: se ignora y se usa la generada.
+    const weak = (v) => !v || v.trim().length < 24;
     for (const name of ['JWT_ACCESS_SECRET', 'OTP_SECRET', 'WINSAP_WEBHOOK_KEY']) {
-      if (!process.env[name]) process.env[name] = await keep(name, () => randomBytes(48).toString('base64url'));
+      if (weak(process.env[name])) {
+        if (process.env[name]) console.warn(`[server] ${name} definida pero demasiado corta: se usa la clave interna`);
+        process.env[name] = await keep(name, () => randomBytes(48).toString('base64url'));
+      }
     }
     // Push: sin VAPID_PRIVATE_KEY se usa un par propio (la clave pública debe corresponder a la privada).
-    if (!process.env.VAPID_PRIVATE_KEY) {
+    if (weak(process.env.VAPID_PRIVATE_KEY) || !process.env.VAPID_PUBLIC_KEY) {
       const pair = JSON.parse(await keep('VAPID_KEYS', () => JSON.stringify(require('web-push').generateVAPIDKeys())));
       process.env.VAPID_PUBLIC_KEY = pair.publicKey;
       process.env.VAPID_PRIVATE_KEY = pair.privateKey;
