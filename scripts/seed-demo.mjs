@@ -87,6 +87,17 @@ async function user(p, roles) {
   await q(`INSERT INTO user_profiles(user_id, first_name, last_name) VALUES ($1,$2,$3)
            ON CONFLICT (user_id) DO UPDATE SET first_name = EXCLUDED.first_name, last_name = EXCLUDED.last_name`, [u.id, p.first, p.last]);
   for (const r of roles) await q('INSERT INTO user_roles(user_id, role_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [u.id, roleId[r]]);
+  // Conductores demo: datos personales completos (requisito de aprobación). La foto es una clave demo sin archivo:
+  // las apps muestran las iniciales.
+  if (roles.includes('driver')) {
+    const digits = p.phone.replace(/\D/g, '');
+    await q(`UPDATE user_profiles SET avatar_key = COALESCE(avatar_key, $2), document_number = COALESCE(document_number, $3),
+               birth_date = COALESCE(birth_date, $4::date), address = COALESCE(address, $5), city = COALESCE(city, $6),
+               emergency_name = COALESCE(emergency_name, $7), emergency_phone = COALESCE(emergency_phone, $8)
+             WHERE user_id = $1`,
+      [u.id, `demo/avatars/${digits}.jpg`, digits.slice(-7), `19${80 + (Number(digits.slice(-2)) % 20)}-0${1 + (Number(digits.slice(-1)) % 9)}-15`,
+        'Av. Mariscal López 1500', 'Asunción', 'Contacto de emergencia', '+595981000999']);
+  }
   return u.id;
 }
 const nextYear = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);

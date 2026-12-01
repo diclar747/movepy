@@ -49,10 +49,11 @@ let WalletService = class WalletService {
             this.topupsOf(userId),
             this.settings.get('topup_limits', { min: 10000, max: 2000000 }),
         ]);
-        return { balance, currency: 'PYG', movements, topups, limits, bankAccounts: await this.bankAccounts(), winsapEnabled: this.winsap.enabled };
+        return { balance, currency: 'PYG', movements, topups, limits, bankAccounts: await this.bankAccounts(), winsapEnabled: this.winsap.enabled,
+            fees: { bank_transfer: 0, winsapPercent: (await this.winsapTopupFee(100)).rate } };
     }
     topupsOf(userId) {
-        return this.db.many(`SELECT id, method, amount::float, status, payer_reference, review_note, payment_url, created_at, reviewed_at, credited_at,
+        return this.db.many(`SELECT id, method, amount::float, fee_amount::float, COALESCE(charged_amount, amount)::float AS charged_amount, status, payer_reference, review_note, payment_url, created_at, reviewed_at, credited_at,
               receipt_path IS NOT NULL AS has_receipt
        FROM wallet_topups WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30`, [userId]);
     }
@@ -83,15 +84,23 @@ let WalletService = class WalletService {
         this.events.toStaff('wallet.topup.created', { topupId: topup.id, amount, userName: [who?.first_name, who?.last_name].filter(Boolean).join(' ') || null });
         return topup;
     }
+    async winsapTopupFee(amount) {
+        const rate = Number((await this.settings.get('processor_fee_percent', { winsap: 5.5 })).winsap ?? 0);
+        const fee = rate > 0 ? Math.ceil((amount * rate) / 100) : 0;
+        return { rate, fee, total: amount + fee };
+    }
     async createWinsapTopup(userId, amount) {
         await this.checkAmount(amount);
-        const t = await this.db.one(`INSERT INTO wallet_topups(user_id, method, amount, status) VALUES ($1,'winsap',$2,'awaiting_payment') RETURNING id`, [userId, amount]);
+        const { fee, total } = await this.winsapTopupFee(amount);
+        const t = await this.db.one(`INSERT INTO wallet_topups(user_id, method, amount, fee_amount, charged_amount, status) VALUES ($1,'winsap',$2,$3,$4,'awaiting_payment') RETURNING id`, [userId, amount, fee, total]);
         try {
             const link = await this.winsap.createLink({
-                reference: `${winsap_client_1.REF_TOPUP}${t.id}`, name: 'Recarga de saldo MovePy', description: `Recarga de billetera ${String(t.id).slice(0, 8)}`, amount,
+                reference: `${winsap_client_1.REF_TOPUP}${t.id}`, name: 'Recarga de saldo MovePy',
+                description: fee ? `Recarga de billetera ₲ ${amount.toLocaleString('es-PY')} + costo QR/tarjeta ₲ ${fee.toLocaleString('es-PY')}` : `Recarga de billetera ${String(t.id).slice(0, 8)}`,
+                amount: total,
             });
             return this.db.one(`UPDATE wallet_topups SET provider_reference = $2, payment_url = $3, updated_at = now() WHERE id = $1
-         RETURNING id, method, amount::float, status, payment_url, created_at`, [t.id, link.id, link.paymentUrl]);
+         RETURNING id, method, amount::float, fee_amount::float, charged_amount::float, status, payment_url, created_at`, [t.id, link.id, link.paymentUrl]);
         }
         catch (e) {
             await this.db.pool.query(`UPDATE wallet_topups SET status = 'expired', review_note = 'No se pudo crear el link de pago', updated_at = now() WHERE id = $1`, [t.id]);
@@ -136,14 +145,21 @@ let WalletService = class WalletService {
             const t = await this.db.one(`SELECT * FROM wallet_topups WHERE id = $1 FOR UPDATE`, [topupId], db);
             if (!t || t.method !== 'winsap' || t.status === 'approved')
                 return null;
-            if (Math.round(paidAmount) !== Math.round(Number(t.amount))) {
-                this.logger.error(`Recarga ${topupId}: WinSap informó ${paidAmount}, esperado ${t.amount}. Queda para revisión manual.`);
+            const charged = Number(t.charged_amount ?? t.amount);
+            const credited = Number(t.amount);
+            const surcharge = Number(t.fee_amount ?? 0);
+            if (Math.round(paidAmount) !== Math.round(charged)) {
+                this.logger.error(`Recarga ${topupId}: WinSap informó ${paidAmount}, esperado ${charged}. Queda para revisión manual.`);
                 await db.query(`UPDATE wallet_topups SET status = 'pending_review', provider_payment_id = $2, review_note = 'Monto pagado distinto al solicitado', updated_at = now() WHERE id = $1`, [topupId, providerPaymentId]);
                 return null;
             }
-            await this.credit(db, t.user_id, paidAmount, 'provider_clearing', { type: 'wallet_topup', id: t.id, description: 'Recarga con QR/tarjeta (WinSap)' });
+            await this.ledger.post(db, { type: 'wallet_topup', id: t.id, description: 'Recarga con QR/tarjeta (WinSap)' }, [
+                { account: await this.ledger.account(db, 'provider_clearing'), direction: 'debit', amount: charged },
+                { account: await this.ledger.account(db, 'passenger_wallet', t.user_id), direction: 'credit', amount: credited },
+                ...(surcharge > 0 ? [{ account: await this.ledger.account(db, 'platform_revenue'), direction: 'credit', amount: surcharge }] : []),
+            ]);
             const rate = Number((await this.settings.get('processor_fee_percent', { winsap: 5.5 })).winsap ?? 0);
-            const fee = providerFee !== undefined && Number.isFinite(providerFee) ? Math.round(providerFee) : Math.round((paidAmount * rate) / 100);
+            const fee = providerFee !== undefined && Number.isFinite(providerFee) ? Math.round(providerFee) : Math.round((charged * rate) / 100);
             if (fee > 0) {
                 await this.ledger.post(db, { type: 'processor_fee', id: t.id, description: 'Comisión del procesador WinSap (gasto MovePy)' }, [
                     { account: await this.ledger.account(db, 'processing_expense'), direction: 'debit', amount: fee },
@@ -151,12 +167,12 @@ let WalletService = class WalletService {
                 ]);
             }
             await db.query(`UPDATE wallet_topups SET status = 'approved', provider_payment_id = $2, credited_at = now(), updated_at = now() WHERE id = $1`, [topupId, providerPaymentId]);
-            return { userId: t.user_id };
+            return { userId: t.user_id, amount: credited };
         });
         if (!done)
             return;
         const balance = await this.balance(done.userId);
-        this.events.toUser(done.userId, 'wallet.topup.approved', { topupId, amount: paidAmount, balance });
+        this.events.toUser(done.userId, 'wallet.topup.approved', { topupId, amount: done.amount, balance });
     }
     async credit(db, userId, amount, source, ref) {
         await this.ledger.post(db, ref, [

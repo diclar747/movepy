@@ -83,6 +83,7 @@ const S = {
   wallet: null, tx: null, history: null, walletError: null, walletSeg: 'payouts',
   req: null, dossiers: {}, veh: { mode: 'list', id: null, step: 0 },
   prof: null, training: null, tickets: null, inbox: [], legalOpen: null,
+  user: null, userError: null, // perfil personal (/users/me): foto y datos que exige la aprobación
 };
 let map = null; let meMarker = null; let sock = null; let watchId = null;
 const layers = [];
@@ -118,8 +119,8 @@ const icon = (n, s = 20, e = '') => (XP[n]
 const nf = new Intl.NumberFormat('es-PY');
 const digits = (v) => String(v ?? '').replace(/\D/g, '');
 const fmtPhone = (p = '') => { const d = digits(p).replace(/^595/, ''); return `+595 ${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}`.trim(); };
-const firstName = () => S.me?.profile?.first_name || 'Conductor';
-const fullName = () => [S.me?.profile?.first_name, S.me?.profile?.last_name].filter(Boolean).join(' ') || 'Conductor';
+const firstName = () => S.user?.first_name || S.me?.profile?.first_name || 'Conductor';
+const fullName = () => (S.user ? [S.user.first_name, S.user.last_name] : [S.me?.profile?.first_name, S.me?.profile?.last_name]).filter(Boolean).join(' ') || 'Conductor';
 const approvedVehicles = () => (S.me?.vehicles || []).filter((v) => v.status === 'approved');
 /** Vehículo con el que se conecta: el elegido si está aprobado; si no, el primer aprobado. */
 const vehicle = () => {
@@ -514,11 +515,12 @@ async function boot() {
   if (prefs.realGps) startWatch();
   await loadMe(true);
   if (!root.classList.contains('dv-app')) return; // la sesión expiró durante la carga
+  if (!S.user) loadUser().then(refreshUserViews);
   await checkLegal();
   if (!root.classList.contains('dv-app')) return;
   consumeEntry(['registro', 'phone']);
-  // Atajo del manifest (?tab=…): salvo que haya un viaje en curso o el alta haya abierto el asistente.
-  if (ENTRY.tab && !S.trip && !S.summary && S.veh.mode !== 'new') setTab(ENTRY.tab);
+  // Atajo del manifest (?tab=…): salvo que haya un viaje en curso o el alta haya abierto "Mis datos" o el asistente.
+  if (ENTRY.tab && !S.trip && !S.summary && S.veh.mode !== 'new' && !S.prof?.onboard) setTab(ENTRY.tab);
   ENTRY.tab = null; consumeEntry(['tab']);
   resumePush(api, 'conductor').catch(() => {});
   loadInbox();
@@ -535,7 +537,7 @@ function teardown() {
   Object.assign(S, {
     me: null, meError: null, tab: 'home', online: false, eligible: null, offer: null, trip: null, summary: null, simRunning: false,
     wallet: null, tx: null, history: null, lastBeat: null, req: null, dossiers: {}, veh: { mode: 'list', id: null, step: 0 },
-    prof: null, training: null, tickets: null, inbox: [], legalOpen: null,
+    prof: null, training: null, tickets: null, inbox: [], legalOpen: null, user: null, userError: null,
   });
 }
 
@@ -657,16 +659,22 @@ async function loadMe(initial = false) {
     if (S.trip) maybeRunSim();
     if (S.tab === 'profile' && !S.prof) renderProfile();
   } catch (e) {
-    // Persona nueva (llegó desde "Inscribite" en la landing): aceptó la declaración B → alta como conductor
-    // y directo al asistente para registrar su primer vehículo.
+    // Persona nueva (llegó desde "Inscribite" en la landing): aceptó la declaración B → alta como conductor,
+    // paso 1 "Mis datos" (foto y datos personales que exige la aprobación) y paso 2 el asistente del vehículo.
     if (e.status === 403 && /alta como conductor|Requiere rol/i.test(e.message || '') && !S.registering) {
       S.registering = true;
       try {
         if (await checkLegal(true)) {
           await api.post('/drivers/register', {});
-          toast('¡Bienvenido a MovePy! Registrá tu vehículo para que lo verifiquemos.', 'success');
           await loadMe(initial);
-          startNewVehicle(); setTab('vehicle');
+          await loadUser();
+          if (!S.user || missingList().length) {
+            toast('¡Bienvenido a MovePy! Primero completá tus datos personales.', 'success');
+            openDatos(true);
+          } else {
+            toast('¡Bienvenido a MovePy! Registrá tu vehículo para que lo verifiquemos.', 'success');
+            startNewVehicle(); setTab('vehicle');
+          }
           return;
         }
       } catch (err) { S.meError = err.message; } finally { S.registering = false; }
@@ -962,9 +970,10 @@ function renderHome() {
   meMarker?.getElement()?.classList.toggle('dv-online', S.online && !S.trip);
   meMarker?.getElement()?.classList.toggle('dv-offline', !S.online && !S.trip);
   root.classList.toggle('dv-has-trip', !!S.trip);
-  if (S.trip) { renderTrip(top, sheet); return; }
+  if (S.trip) { root.classList.remove('dv-has-pbanner'); renderTrip(top, sheet); return; }
   top.innerHTML = statusCardHtml();
   sheet.innerHTML = idleSheetHtml();
+  root.classList.toggle('dv-has-pbanner', !!$('.dv-pbanner', sheet));
   $('#onlineSwitch')?.addEventListener('click', toggleOnline);
   $('#goOnline')?.addEventListener('click', toggleOnline);
   $('#retryMe')?.addEventListener('click', (e) => withBusy(e.currentTarget, () => loadMe(true)));
@@ -1024,14 +1033,14 @@ function idleSheetHtml() {
   if (!S.online) {
     if (!v) {
       const pending = (S.me.vehicles || []).length;
-      return `<div class="sheet dv-idle">${pushBannerHtml()}
+      return `<div class="sheet dv-idle">${pushBannerHtml()}${profileBannerHtml()}
         <div class="dv-idle-head"><div class="dv-idle-art warn">${icon('alert', 26)}</div>
           <div class="grow"><h3>${pending ? 'Ningún vehículo aprobado todavía' : 'Registrá tu vehículo'}</h3><p class="small muted">${pending ? 'MovePy verifica cada vehículo por separado. Revisá el expediente para saber qué falta.' : 'Cargá tu vehículo y sus documentos para empezar a manejar.'}</p></div></div>
         ${S.me.status !== 'approved' ? `<div class="dv-callout brand" style="margin-bottom:12px">${icon('shield', 18)}<span><b>Cuenta de conductor en revisión.</b> MovePy verifica tu identidad y tu vehículo antes de tu primer viaje; te avisamos apenas esté lista.</span></div>` : ''}
         <button class="btn primary lg block dv-go" id="toVehicles" type="button">${icon('car', 20)} ${pending ? 'Ver mis vehículos' : 'Agregar vehículo'}</button>
       </div>`;
     }
-    return `<div class="sheet dv-idle">${pushBannerHtml()}
+    return `<div class="sheet dv-idle">${pushBannerHtml()}${profileBannerHtml()}
       <div class="dv-idle-head">
         <div class="dv-idle-art">${vehicleIcon(v.category, 26)}</div>
         <div class="grow"><h3>¿Listo para manejar, ${esc(firstName())}?</h3><p class="small muted">Conectate y empezá a recibir viajes. Tenés 30 s para responder cada solicitud.</p></div>
@@ -1040,7 +1049,7 @@ function idleSheetHtml() {
       <div class="dv-idle-meta">${vehChip}${gpsChip}</div>
     </div>`;
   }
-  return `<div class="sheet dv-idle on">${pushBannerHtml()}
+  return `<div class="sheet dv-idle on">${pushBannerHtml()}${profileBannerHtml()}
     <div class="dv-idle-head">
       <div class="dv-radar"><i></i><i></i>${icon('search', 20)}</div>
       <div class="grow"><h3>Buscando viajes cerca tuyo</h3><p class="small muted">Mantené la app abierta: te avisamos con sonido y vibración.</p></div>
@@ -2297,7 +2306,9 @@ function renderProfile() {
   if (p === 'lesson') return renderLesson(el);
   if (p === 'support') return renderSupport(el);
   if (p === 'ticket') return renderTicket(el);
-  const st = S.me?.stats || {}; const phone = session.get()?.phone || DEMO.driver.phone;
+  if (p === 'datos') return renderDatos(el);
+  const st = S.me?.stats || {}; const phone = S.user?.phone || session.get()?.phone || DEMO.driver.phone;
+  const miss = missingList();
   const rating = st.rating ? Number(st.rating) : 0;
   const ps = pushState();
   const tr = S.training; const trDone = tr ? tr.filter((t) => t.completed).length : null;
@@ -2305,12 +2316,13 @@ function renderProfile() {
   el.innerHTML = `
     <div class="dv-profile-hero">
       <div class="dv-hero-glow"></div>
-      <div class="avatar lg dv-avatar-xl">${esc(initials(fullName()))}</div>
+      <div class="avatar lg dv-avatar-xl" data-av>${avatarInner()}</div>
       <h2>${esc(fullName())}</h2>
       <p>${esc(fmtPhone(phone))}</p>
       <div class="dv-profile-tags"><span class="dv-tag">${icon('star', 14)} ${rating ? rating.toFixed(2) : 'Sin calificar'}</span><span class="dv-tag">${icon('shield', 14)} ${S.me?.status === 'approved' ? 'Conductor aprobado' : esc(STATUS_ES[S.me?.status] || 'En revisión')}</span></div>
     </div>
     <div class="dv-page-body stack dv-profile-body">
+      ${profileBannerHtml('card')}
       <div class="dv-kpis">
         <div class="card"><span>Viajes</span><b class="num">${st.completed_trips ?? '—'}</b></div>
         <div class="card"><span>Calificación</span><b class="num">${rating ? rating.toFixed(1) : '—'}</b></div>
@@ -2322,6 +2334,7 @@ function renderProfile() {
         ${ps.p === 'default' ? '<button class="btn sm primary" id="pPush" type="button">Activar</button>' : '<button class="btn sm soft" id="pTest" type="button">Probar</button>'}
       </div>
       <div class="card dv-menu">
+        <button class="list-item dv-link" data-go="datos" type="button"><div class="icon-tile ${S.user && !miss.length ? 'dv-tile-success' : S.user ? 'dv-tile-warning' : ''}">${icon('user', 19)}</div><div class="grow"><div class="strong">Mis datos</div><div class="xs ${S.user && !miss.length ? 'dv-ok-t' : S.user ? 'dv-warn-t' : 'muted'}">${!S.user ? 'Foto de perfil y datos personales' : miss.length ? `Faltan: ${esc(missingText(miss))}` : 'Completo'}</div></div>${icon('chevron-right', 18)}</button>
         <button class="list-item dv-link" data-go="training" type="button"><div class="icon-tile">${icon('book', 19)}</div><div class="grow"><div class="strong">Capacitación</div><div class="xs muted">${trDone != null ? `${trDone} de ${tr.length} módulos leídos` : 'Buenas prácticas, seguridad y uso de la app'}</div></div>${icon('chevron-right', 18)}</button>
         <button class="list-item dv-link" data-go="support" type="button"><div class="icon-tile">${icon('help', 19)}</div><div class="grow"><div class="strong">Soporte</div><div class="xs muted">Reclamos y consultas con el equipo MovePy</div></div>${icon('chevron-right', 18)}</button>
         <button class="list-item dv-link" data-go="inbox" type="button"><div class="icon-tile">${icon('bell', 19)}</div><div class="grow"><div class="strong">Bandeja de notificaciones</div><div class="xs muted">Avisos de viajes, documentos y retiros</div></div><span class="dv-count" id="profBellCount">${unread || ''}</span>${icon('chevron-right', 18)}</button>
@@ -2358,6 +2371,291 @@ function renderProfile() {
   $$('[data-legal]', el).forEach((b) => b.addEventListener('click', () => openLegalReader(b.dataset.legal)));
   $('#logout').addEventListener('click', confirmLogout);
   if (!S.training) api.get('/driver/training').then((t) => { S.training = t; if (S.tab === 'profile' && !S.prof) renderProfile(); }).catch(() => {});
+  if (!S.user && !S.userError) loadUser().then(refreshUserViews);
+  else hydrateAvatar();
+}
+
+// ---------- mis datos (foto de perfil y datos personales que exige la aprobación) ----------
+const PROFILE_TOTAL = 9; // foto, nombre, apellido, cédula, nacimiento, dirección, ciudad, contacto y teléfono de emergencia
+const AGE_ITEM = 'ser mayor de edad';
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const CITIES = ['Asunción', 'San Lorenzo', 'Luque', 'Capiatá', 'Lambaré', 'Fernando de la Mora', 'Limpio', 'Ñemby', 'Mariano Roque Alonso', 'Villa Elisa', 'San Antonio', 'Itauguá', 'Ciudad del Este', 'Encarnación', 'Coronel Oviedo', 'Concepción', 'Pedro Juan Caballero'];
+const missingList = () => S.user?.profile_missing || [];
+const joinEs = (a) => (a.length < 2 ? (a[0] || '') : `${a.slice(0, -1).join(', ')} y ${a[a.length - 1]}`);
+const missingText = (a, max = 3) => (a.length <= max ? joinEs(a) : `${a.slice(0, max).join(', ')} y ${a.length - max} más`);
+const pad2 = (n) => String(n).padStart(2, '0');
+const yearsAgo = (n) => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+/** Teléfono a formato internacional: los números locales llevan +595 (sin el 0 inicial). */
+function normPhone(raw) {
+  const v = String(raw || '').trim(); const d = digits(v);
+  if (!d) return '';
+  if (v.startsWith('+')) return `+${d}`;
+  if (d.startsWith('595') && d.length >= 11) return `+${d}`;
+  return `+595${d.replace(/^0+/, '')}`;
+}
+/** Valor del campo de teléfono: nacional agrupado (981 123 456) si es de Paraguay; si no, completo. */
+const phoneInputValue = (p) => { if (!p) return ''; if (!p.startsWith('+595')) return p; const d = p.slice(4); return [d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(' '); };
+
+let userReq = null;
+/** Carga el perfil personal (/users/me), sin pedidos duplicados en vuelo. */
+function loadUser() {
+  userReq ||= api.get('/users/me').then((u) => {
+    if (!root.classList.contains('dv-app')) return null;
+    S.user = u; S.userError = null; hydrateAvatar(); return u;
+  }).catch((e) => { S.userError = e.message || 'No pudimos cargar tus datos'; return S.user; }).finally(() => { userReq = null; });
+  return userReq;
+}
+function refreshUserViews() {
+  if (!root.classList.contains('dv-app')) return;
+  renderHome();
+  if (S.tab === 'profile' && !S.prof) renderProfile();
+}
+async function patchMe(body) {
+  const u = await api.request('PATCH', '/users/me', body);
+  S.user = u; S.userError = null;
+  if (S.me?.profile) Object.assign(S.me.profile, { first_name: u.first_name, last_name: u.last_name });
+  renderHome();
+  return u;
+}
+
+/** Contenido del avatar: la foto (si ya está descargada) o las iniciales. */
+function avatarInner() {
+  const key = S.user?.avatar_key; const url = key && blobUrls.get(key);
+  return url ? `<img src="${url}" alt="Foto de perfil">` : esc(initials(fullName()));
+}
+function paintAvatars() { $$('[data-av]', root).forEach((n) => { n.innerHTML = avatarInner(); }); }
+let avatarLoading = null;
+/** Descarga la foto privada (blob, con el token) una sola vez por clave y la pinta donde haga falta. */
+async function hydrateAvatar() {
+  const key = S.user?.avatar_key;
+  if (!key || blobUrls.has(key) || avatarLoading === key) return;
+  avatarLoading = key;
+  try {
+    const { url } = await privateFileUrl(session, key);
+    if (!root.classList.contains('dv-app')) { URL.revokeObjectURL(url); return; }
+    blobUrls.set(key, url);
+    if (S.user?.avatar_key === key) paintAvatars();
+  } catch { /* quedan las iniciales */ } finally { if (avatarLoading === key) avatarLoading = null; }
+}
+function dropBlob(key) { const u = key && blobUrls.get(key); if (u) { URL.revokeObjectURL(u); blobUrls.delete(key); } }
+
+/** Aviso mientras falten datos (Inicio y Perfil). */
+function profileBannerHtml(where = '') {
+  const miss = missingList(); if (!S.user || !miss.length) return '';
+  const approved = (S.user.driver_status || S.me?.status) === 'approved';
+  return `<div class="dv-pbanner ${where}">
+    <div class="dv-pbanner-ic">${icon('user', 20)}</div>
+    <div class="grow"><b>${approved ? 'Completá tus datos personales' : 'Completá tus datos para que te aprobemos'}</b><span>Faltan: ${esc(missingText(miss))}</span></div>
+    <button class="btn sm primary" type="button" data-act="open-datos">Completar</button></div>`;
+}
+function openDatos(onboard = false) {
+  S.prof = onboard ? { page: 'datos', onboard: true } : { page: 'datos' };
+  if (S.tab !== 'profile') setTab('profile'); else { renderProfile(); view('profile')?.scrollTo(0, 0); }
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('[data-act="open-datos"]') || !root.classList.contains('dv-app')) return;
+  openDatos();
+});
+
+async function renderDatos(el) {
+  const onboard = !!S.prof?.onboard;
+  const head = datosHead(onboard);
+  if (!S.user) {
+    el.innerHTML = skeletonPage(head);
+    await loadUser();
+    if (S.prof?.page !== 'datos') return;
+    if (!S.user) {
+      el.innerHTML = `${head}<div class="dv-page-body">${errorCard(S.userError || 'No pudimos cargar tus datos', 'retryU')}</div>`;
+      $('#retryU', el).addEventListener('click', () => { S.userError = null; renderProfile(); });
+      return;
+    }
+  }
+  paintDatos(el);
+}
+const datosHead = (onboard) => (onboard
+  ? `<header class="dv-page-head"><div><p class="dv-eyebrow">Paso 1 de 2 · Tus datos</p><h1>Contanos de vos</h1></div></header>`
+  : subHead('profile', 'Perfil', 'Mis datos'));
+
+function datosProgressHtml() {
+  const miss = missingList();
+  const done = PROFILE_TOTAL - miss.filter((m) => m !== AGE_ITEM).length;
+  const p = Math.round((done / PROFILE_TOTAL) * 100);
+  return `<div class="dv-train-hero dv-datos-hero">
+      <div class="grow"><div class="dv-balance-l">${miss.length ? 'Datos para tu aprobación' : 'Tus datos están completos'}</div>
+        <div class="dv-train-v">${done} de ${PROFILE_TOTAL} datos completos</div>
+        <div class="dv-progress"><i style="width:${p}%"></i></div></div>
+      <div class="dv-train-pct">${miss.length ? `${p}%` : icon('check-circle', 34)}</div>
+    </div>
+    ${miss.includes(AGE_ITEM) ? `<div class="dv-callout bad">${icon('alert', 18)}<span>Para manejar con MovePy tenés que <b>ser mayor de edad</b>. Revisá tu fecha de nacimiento.</span></div>` : ''}`;
+}
+function datosPhotoHtml() {
+  const has = !!S.user?.avatar_key;
+  return `<div class="dv-me-photo">
+      <div class="avatar dv-me-av ${has ? '' : 'empty'}" id="avBox" data-av>${avatarInner()}</div>
+      <div class="grow">
+        <div class="row" style="--gap:8px"><span class="strong">Foto de perfil</span>${has ? tag('Cargada', 'success') : tag('Falta', 'danger')}</div>
+        <p class="xs muted">Tu cara de frente, con buena luz y sin lentes oscuros ni gorra. JPG, PNG o WEBP · hasta 6 MB.</p>
+        <div class="row wrap dv-me-photo-btns">
+          <input type="file" id="avFile" accept="image/*" hidden>
+          <label class="btn sm primary dv-file-btn" for="avFile" id="avPick" role="button" tabindex="0">${icon('camera', 16)} ${has ? 'Cambiar foto' : 'Elegir foto'}</label>
+          ${has ? `<button class="btn sm danger-soft" id="avDel" type="button">${icon('trash', 16)} Quitar foto</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+function paintDatos(el) {
+  const u = S.user; const onboard = !!S.prof?.onboard; const miss = missingList();
+  const v = (k) => esc(u[k] ?? '');
+  const f = (label, missKey, input, hint = '') => `<label class="field ${missKey && miss.includes(missKey) ? 'dv-miss' : ''}"><span>${label}${missKey ? '' : ' <em class="dv-opt">(opcional)</em>'}</span>${input}${hint ? `<small class="dv-hint">${hint}</small>` : ''}</label>`;
+  el.innerHTML = `${datosHead(onboard)}
+    <div class="dv-page-body stack">
+      ${onboard ? `<div class="dv-callout brand">${icon('shield', 18)}<span>Antes de registrar tu vehículo, subí una foto tuya y completá tus datos. <b>MovePy los necesita para aprobarte</b> y solo los ve el equipo de verificación.</span></div>` : ''}
+      <div id="datosProg" class="stack" style="--gap:10px">${datosProgressHtml()}</div>
+      <div class="card pad" id="avCard">${datosPhotoHtml()}</div>
+      <form class="card pad stack" id="datosForm" novalidate>
+        <div class="dv-form-sec">Datos personales</div>
+        <div class="dv-price-2">
+          ${f('Nombre', 'nombre', `<input class="input" name="firstName" autocomplete="given-name" maxlength="100" value="${v('first_name')}" placeholder="Juan">`)}
+          ${f('Apellido', 'apellido', `<input class="input" name="lastName" autocomplete="family-name" maxlength="100" value="${v('last_name')}" placeholder="Benítez">`)}
+        </div>
+        ${f('Número de cédula', 'número de cédula', `<input class="input num" name="documentNumber" inputmode="numeric" maxlength="10" value="${v('document_number')}" placeholder="4567890">`, 'Solo números, sin puntos.')}
+        ${f('Fecha de nacimiento', 'fecha de nacimiento', `<input class="input" type="date" name="birthDate" min="${yearsAgo(100)}" max="${yearsAgo(18)}" value="${v('birth_date')}">`, 'Tenés que ser mayor de 18 años.')}
+        ${f('Correo', '', `<input class="input" type="email" name="email" autocomplete="email" inputmode="email" maxlength="200" value="${v('email')}" placeholder="vos@correo.com">`)}
+        <div class="dv-kv dv-me-phone"><span>Celular</span><b>${esc(fmtPhone(u.phone || ''))}</b></div>
+        <div class="dv-form-sec">Domicilio</div>
+        ${f('Dirección', 'dirección', `<input class="input" name="address" autocomplete="street-address" maxlength="200" value="${v('address')}" placeholder="Calle, número y barrio">`)}
+        ${f('Ciudad', 'ciudad', `<input class="input" name="city" autocomplete="address-level2" maxlength="100" list="dvCities" value="${v('city')}" placeholder="Asunción">`)}
+        <datalist id="dvCities">${CITIES.map((c) => `<option value="${c}">`).join('')}</datalist>
+        <div class="dv-form-sec">En caso de emergencia</div>
+        ${f('Contacto de emergencia', 'contacto de emergencia', `<input class="input" name="emergencyName" maxlength="120" value="${v('emergency_name')}" placeholder="Nombre y relación (ej.: María, madre)">`)}
+        ${f('Teléfono de emergencia', 'teléfono de emergencia', `<div class="input-group"><span class="addon dv-cc"><i class="dv-flag"></i>+595</span><input class="input" name="emergencyPhone" inputmode="tel" autocomplete="off" maxlength="16" value="${esc(phoneInputValue(u.emergency_phone || ''))}" placeholder="981 123 456"></div>`, 'Otra persona, no tu propio número. Si es del exterior, empezá con +.')}
+        <button class="btn primary lg block" id="datosSave" type="submit">${onboard ? `Guardar y continuar ${icon('arrow-right', 18)}` : `${icon('check', 18)} Guardar cambios`}</button>
+        ${onboard ? '<button class="btn ghost block" id="datosSkip" type="button">Lo completo después</button>' : ''}
+      </form>
+      <p class="dv-sla">${icon('lock', 15)} Tus datos personales solo los usa MovePy para verificar tu identidad y ayudarte en una emergencia.</p>
+    </div>`;
+  bindDatosPhoto(el);
+  const form = $('#datosForm', el);
+  const doc = $('[name=documentNumber]', form);
+  doc.addEventListener('input', () => { doc.value = digits(doc.value).slice(0, 10); });
+  const ph = $('[name=emergencyPhone]', form);
+  ph.addEventListener('input', () => {
+    if (ph.value.trim().startsWith('+')) { ph.value = `+${digits(ph.value).slice(0, 15)}`; return; }
+    const d = digits(ph.value).replace(/^0/, '').slice(0, 9);
+    ph.value = [d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(' ');
+  });
+  $$('.input', form).forEach((i) => i.addEventListener('input', () => i.closest('.field')?.classList.remove('dv-bad')));
+  $('#datosSkip', el)?.addEventListener('click', () => {
+    toast('Podés completar tus datos cuando quieras desde Perfil › Mis datos.');
+    leaveOnboarding();
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { body, error, field } = collectDatos(form);
+    if (error) {
+      toast(error, 'danger');
+      const inp = $(`[name=${field}]`, form); inp?.closest('.field')?.classList.add('dv-bad'); inp?.focus();
+      return;
+    }
+    withBusy($('#datosSave', el), async () => {
+      const changed = Object.keys(body).length;
+      const u = changed ? await patchMe(body) : S.user;
+      const miss = u.profile_missing || [];
+      if (S.prof?.page !== 'datos') return;
+      if (onboard && !miss.length) { toast('¡Gracias! Ahora registrá tu vehículo.', 'success'); leaveOnboarding(); return; }
+      if (!changed) toast(miss.length ? `Todavía falta: ${joinEs(miss)}` : 'No hay cambios para guardar', miss.length ? 'danger' : '');
+      else toast(miss.length ? `Datos guardados. Falta: ${joinEs(miss)}` : '¡Listo! Tus datos están completos.', miss.length ? 'brand' : 'success');
+      paintDatos(el);
+    });
+  });
+}
+/** Paso 2 del alta: el asistente del primer vehículo. */
+function leaveOnboarding() { S.prof = null; startNewVehicle(); setTab('vehicle'); }
+
+/** Valida el formulario y arma el PATCH solo con lo que cambió (el servidor no permite vaciar campos). */
+function collectDatos(form) {
+  const u = S.user; const val = (n) => String($(`[name=${n}]`, form).value || '').trim();
+  const FIELDS = [
+    ['firstName', 'first_name', 'tu nombre'], ['lastName', 'last_name', 'tu apellido'], ['documentNumber', 'document_number', 'tu número de cédula'],
+    ['birthDate', 'birth_date', 'tu fecha de nacimiento'], ['email', 'email', 'tu correo'], ['address', 'address', 'tu dirección'],
+    ['city', 'city', 'tu ciudad'], ['emergencyName', 'emergency_name', 'el contacto de emergencia'], ['emergencyPhone', 'emergency_phone', 'el teléfono de emergencia'],
+  ];
+  const body = {};
+  for (const [name, col, label] of FIELDS) {
+    let x = val(name); const orig = u[col] ?? '';
+    if (!x) {
+      if (orig) return { error: `No podés dejar vacío ${label}. Escribí el dato nuevo.`, field: name };
+      continue;
+    }
+    let err = '';
+    if (name === 'documentNumber' && !/^\d{5,10}$/.test(x)) err = 'Cédula: solo números, de 5 a 10 dígitos.';
+    if (name === 'birthDate') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(x) || x < yearsAgo(100)) err = 'Revisá la fecha de nacimiento.';
+      else if (x > yearsAgo(18)) err = 'Tenés que ser mayor de edad para manejar con MovePy.';
+    }
+    if (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(x)) err = 'Revisá tu correo, por ejemplo vos@correo.com.';
+    if (name === 'address' && x.length < 3) err = 'Dirección: escribí al menos 3 caracteres.';
+    if (name === 'city' && x.length < 2) err = 'Ciudad: escribí al menos 2 caracteres.';
+    if (name === 'emergencyName' && x.length < 2) err = 'Contacto de emergencia: escribí su nombre.';
+    if (name === 'emergencyPhone') {
+      x = normPhone(x);
+      const local = x.startsWith('+595') ? x.length - 4 : null;
+      if (!/^\+\d{8,15}$/.test(x) || (local != null && (local < 8 || local > 9))) err = 'Teléfono de emergencia inválido. Ejemplo: 981 123 456.';
+      else if (x === u.phone) err = 'El teléfono de emergencia tiene que ser de otra persona.';
+    }
+    if (err) return { error: err, field: name };
+    if (x !== String(orig)) body[name] = x;
+  }
+  return { body };
+}
+
+function bindDatosPhoto(el) {
+  const inp = $('#avFile', el); const pick = $('#avPick', el);
+  pick?.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } });
+  inp?.addEventListener('change', () => uploadAvatar(el, inp, pick));
+  $('#avDel', el)?.addEventListener('click', () => confirmRemoveAvatar(el));
+}
+function repaintDatosBits(el) {
+  const prog = $('#datosProg', el); if (prog) prog.innerHTML = datosProgressHtml();
+  const card = $('#avCard', el); if (card) { card.innerHTML = datosPhotoHtml(); bindDatosPhoto(el); }
+  // El formulario no se vuelve a pintar: así no se pierde lo que el conductor ya tipeó.
+  paintAvatars();
+}
+async function uploadAvatar(el, inp, pick) {
+  const file = inp.files?.[0]; inp.value = '';
+  if (!file) return;
+  if (!AVATAR_TYPES.includes(file.type)) { toast('Elegí una foto en formato JPG, PNG o WEBP.', 'danger'); return; }
+  if (file.size > 6 * 1024 * 1024) { toast('La foto supera 6 MB. Elegí una más liviana.', 'danger'); return; }
+  const prev = URL.createObjectURL(file);
+  const box = $('#avBox', el);
+  if (box) { box.classList.remove('empty'); box.classList.add('busy'); box.innerHTML = `<img src="${prev}" alt=""><span class="dv-ph-spin"><span class="spinner"></span></span>`; }
+  let kept = false;
+  await withBusy(pick, async () => {
+    const old = S.user?.avatar_key;
+    const up = await uploadFile(api, file, 'avatar');
+    blobUrls.set(up.objectKey, prev); kept = true;
+    try { await patchMe({ avatarKey: up.objectKey }); } catch (e) { dropBlob(up.objectKey); throw e; }
+    if (old && old !== up.objectKey) dropBlob(old);
+    toast(missingList().length ? 'Foto de perfil actualizada' : '¡Foto cargada! Tus datos están completos.', 'success');
+  });
+  if (!kept) URL.revokeObjectURL(prev);
+  if (S.prof?.page === 'datos' && el.isConnected) repaintDatosBits(el);
+}
+function confirmRemoveAvatar(el) {
+  modal(`${sheetHead('trash', '¿Quitar tu foto de perfil?', 'Sin foto, MovePy no puede aprobar tu cuenta de conductor. Podés subir otra cuando quieras.', 'dv-tile-danger')}
+    <div class="dv-modal-actions"><button class="btn ghost lg" id="avNo" type="button">Cancelar</button><button class="btn danger lg grow" id="avYes" type="button">Quitar foto</button></div>`, {
+    onMount: (m) => {
+      $('#avNo', m).addEventListener('click', closeModal);
+      $('#avYes', m).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+        const old = S.user?.avatar_key;
+        await patchMe({ avatarKey: '' });
+        dropBlob(old); closeModal();
+        toast('Quitaste tu foto de perfil');
+        if (S.prof?.page === 'datos' && el.isConnected) repaintDatosBits(el);
+      }));
+    },
+  });
 }
 
 // ---------- apariencia (claro / oscuro / automático) ----------

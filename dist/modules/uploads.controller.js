@@ -40,7 +40,7 @@ let UploadsService = class UploadsService {
         const sig = SIGNATURES.find((s) => s.test(file.buffer));
         if (!sig)
             throw new common_1.BadRequestException('Formato no permitido: usá JPG, PNG, WEBP o PDF');
-        if (kind === 'vehicle_photo' && sig.mime === 'application/pdf')
+        if ((kind === 'vehicle_photo' || kind === 'avatar') && sig.mime === 'application/pdf')
             throw new common_1.BadRequestException('Las fotos deben ser imágenes');
         const id = (0, node_crypto_1.randomUUID)();
         const dir = (0, node_path_1.join)(ROOT, kind);
@@ -59,10 +59,10 @@ let UploadsService = class UploadsService {
             throw new common_1.BadRequestException('Archivo inválido');
     }
     async stream(user, id, res) {
-        const u = await this.db.one('SELECT owner_user_id, path, mime FROM uploads WHERE id = $1', [id]);
+        const u = await this.db.one('SELECT owner_user_id, kind, path, mime FROM uploads WHERE id = $1', [id]);
         if (!u)
             throw new common_1.NotFoundException('Archivo no encontrado');
-        if (u.owner_user_id !== user.id && !(0, auth_1.isStaff)(user))
+        if (u.owner_user_id !== user.id && !(0, auth_1.isStaff)(user) && u.kind !== 'avatar')
             throw new common_1.ForbiddenException();
         const full = (0, node_path_1.join)(ROOT, u.path);
         if (!full.startsWith(ROOT) || !(0, node_fs_1.existsSync)(full))
@@ -84,7 +84,7 @@ let UploadsController = class UploadsController {
         this.uploads = uploads;
     }
     upload(user, file, kind) {
-        if (!['document', 'vehicle_photo', 'receipt'].includes(kind))
+        if (!['document', 'vehicle_photo', 'receipt', 'avatar'].includes(kind))
             throw new common_1.BadRequestException('kind inválido');
         return this.uploads.save(user.id, kind, file);
     }

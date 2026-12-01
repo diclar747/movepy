@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path';
 import { AuthUser, CurrentUser, isStaff } from '../common/auth';
 import { Db, DbService } from '../common/db.service';
 
-export type UploadKind = 'document' | 'vehicle_photo' | 'receipt';
+export type UploadKind = 'document' | 'vehicle_photo' | 'receipt' | 'avatar';
 const MAX_BYTES = 6 * 1024 * 1024;
 /** Se valida el contenido real (firma del archivo), no la extensión ni el mime que declara el navegador. */
 const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] = [
@@ -33,7 +33,7 @@ export class UploadsService {
     if (file.size > MAX_BYTES) throw new BadRequestException('El archivo supera 6 MB');
     const sig = SIGNATURES.find((s) => s.test(file.buffer));
     if (!sig) throw new BadRequestException('Formato no permitido: usá JPG, PNG, WEBP o PDF');
-    if (kind === 'vehicle_photo' && sig.mime === 'application/pdf') throw new BadRequestException('Las fotos deben ser imágenes');
+    if ((kind === 'vehicle_photo' || kind === 'avatar') && sig.mime === 'application/pdf') throw new BadRequestException('Las fotos deben ser imágenes');
     const id = randomUUID();
     const dir = join(ROOT, kind);
     mkdirSync(dir, { recursive: true });
@@ -55,9 +55,10 @@ export class UploadsService {
   }
 
   async stream(user: AuthUser, id: string, res: any) {
-    const u = await this.db.one('SELECT owner_user_id, path, mime FROM uploads WHERE id = $1', [id]);
+    const u = await this.db.one('SELECT owner_user_id, kind, path, mime FROM uploads WHERE id = $1', [id]);
     if (!u) throw new NotFoundException('Archivo no encontrado');
-    if (u.owner_user_id !== user.id && !isStaff(user)) throw new ForbiddenException();
+    // La foto de perfil la ve la contraparte del viaje (pasajero ↔ conductor); el resto, solo el dueño y el staff.
+    if (u.owner_user_id !== user.id && !isStaff(user) && u.kind !== 'avatar') throw new ForbiddenException();
     const full = join(ROOT, u.path);
     if (!full.startsWith(ROOT) || !existsSync(full)) throw new NotFoundException('Archivo no encontrado');
     res.setHeader('Content-Type', u.mime);
@@ -72,11 +73,11 @@ export class UploadsService {
 export class UploadsController {
   constructor(private readonly uploads: UploadsService) {}
 
-  /** multipart/form-data con campo `file`. `kind`: document | vehicle_photo | receipt. */
+  /** multipart/form-data con campo `file`. `kind`: document | vehicle_photo | receipt | avatar. */
   @Post()
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_BYTES } }))
   upload(@CurrentUser() user: AuthUser, @UploadedFile() file: Express.Multer.File, @Query('kind') kind: string) {
-    if (!['document', 'vehicle_photo', 'receipt'].includes(kind)) throw new BadRequestException('kind inválido');
+    if (!['document', 'vehicle_photo', 'receipt', 'avatar'].includes(kind)) throw new BadRequestException('kind inválido');
     return this.uploads.save(user.id, kind as UploadKind, file);
   }
 

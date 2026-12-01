@@ -69,3 +69,11 @@ Levanta PostGIS 16 y la app, con volúmenes para la base y los archivos subidos.
 - App **MovePy** · Node.js · dominio movepy.cd.com.py · despliegue desde GitHub `diclar747/movepy` rama `main` (botón *Volver a desplegar*). El panel ejecuta `npm install`, `npm run build` y arranca `APP_ENTRY=server.js`.
 - Base `cd_movepy` (PostgreSQL sin PostGIS) conectada con *Conectar a una aplicación*: el panel guarda `DATABASE_URL` con host `localhost`; `DATABASE_HOST=postgres` lo corrige sin editar la URL que tiene la contraseña.
 - Las claves (`JWT_ACCESS_SECRET`, `OTP_SECRET`, `WINSAP_WEBHOOK_KEY`, claves WinSap, `VAPID_PRIVATE_KEY`, `TOPUP_BANK_ALIAS`, `TOPUP_BANK_HOLDER`) se cargan a mano en *Variables de entorno*; los valores están en el archivo local `.env.produccion` (no versionado).
+
+## Super admin con correo y contraseña
+- `SUPERADMIN_EMAIL` y `SUPERADMIN_PASSWORD` (mínimo 10 caracteres) en *Variables de entorno*: al arrancar, el servidor crea la cuenta (rol admin) o restablece su contraseña. La contraseña se guarda con hash scrypt en `users.password_hash`; después de que el super admin entró se puede quitar `SUPERADMIN_PASSWORD` del panel.
+- Ingreso: `/admin/` → correo y contraseña (`POST /v1/auth/admin/login`, 5 intentos fallidos cada 15 min por correo e IP, quedan en auditoría). Cambio de contraseña desde el menú de la cuenta (`POST /v1/users/me/password`). Pasajeros y conductores siguen con código por WhatsApp.
+
+## Recargas de billetera
+- Transferencia bancaria: sin costo; el admin verifica el comprobante y se acredita el monto completo.
+- QR / tarjeta (WinSap): el pasajero paga el monto + `processor_fee_percent.winsap` (Configuración) y recibe el monto elegido; el costo cobrado es ingreso de MovePy y la comisión real de WinSap, gasto (migración 008).

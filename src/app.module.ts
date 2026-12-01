@@ -27,6 +27,7 @@ import { PaymentsService } from './modules/payments/payments.service';
 import { WinsaMockProvider } from './modules/payments/winsa.provider';
 import { WinsapClient } from './modules/payments/winsap.client';
 import { WhatsappService } from './common/whatsapp.service';
+import { AdminFleetController } from './modules/admin-fleet.controller';
 import { WinsapReconciler } from './modules/payments/winsap.reconciler';
 import { PlacesController, PlacesService } from './modules/places.controller';
 import { AdminLeadsController, PublicController } from './modules/public.controller';
@@ -45,7 +46,7 @@ import { WalletService } from './modules/wallet.service';
     HealthController, AuthController, UsersController, DriversController, QuotesController, BookingsController,
     PaymentWebhooksController, WinsaDevController, TripsController, RatingsController, WalletController, PushController,
     SafetyController, AdminController, DevController, PlacesController, LegalController, UploadsController,
-    SpecWebhooksController, DriverFinanceController, AdminFinanceController, SupportController, PublicController, AdminLeadsController,
+    SpecWebhooksController, DriverFinanceController, AdminFinanceController, SupportController, PublicController, AdminLeadsController, AdminFleetController,
   ],
   providers: [
     DbService, SettingsService, AuditService, AuthResolver, MapsService, NotificationsService, EventsGateway, LedgerService,

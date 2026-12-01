@@ -1,3 +1,4 @@
+import { missingDriverProfile } from '../common/profile';
 import {
   BadRequestException, Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put,
   Query, Req,
@@ -61,9 +62,10 @@ export class AdminController {
   ) {}
 
   @Get('drivers')
-  drivers(@Query() q: ListQuery) {
-    return this.db.many(
-      `SELECT d.id, d.status, d.rating::float, d.created_at, u.phone, p.first_name, p.last_name,
+  async drivers(@Query() q: ListQuery) {
+    const rows = await this.db.many(
+      `SELECT d.id, d.user_id, d.status, d.rating::float, d.created_at, u.phone, u.email, p.first_name, p.last_name, p.avatar_key,
+              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone,
               (SELECT count(*)::int FROM vehicles v WHERE v.driver_id = d.id) AS vehicles,
               (SELECT count(*)::int FROM documents doc WHERE doc.owner_user_id = d.user_id AND doc.review_status = 'pending') AS pending_documents,
               (SELECT count(*)::int FROM trips t WHERE t.driver_id = d.id AND t.status = 'completed') AS completed_trips,
@@ -72,6 +74,8 @@ export class AdminController {
        FROM drivers d JOIN users u ON u.id = d.user_id LEFT JOIN user_profiles p ON p.user_id = u.id
        WHERE ($1::text IS NULL OR d.status::text = $1) ORDER BY d.created_at DESC LIMIT $2`, [q.status ?? null, q.limit ?? 100],
     );
+    // Datos personales pendientes para aprobar (foto, cédula, nacimiento, dirección, emergencia).
+    return rows.map((r) => ({ ...r, profile_missing: missingDriverProfile(r) }));
   }
 
   /** Solo se aprueba con documentos personales requeridos aprobados y vigentes (docs/01 regla 2). */
@@ -83,6 +87,9 @@ export class AdminController {
       const req = (await this.settings.get<{ driver: string[] }>('required_documents')).driver;
       const missing = await this.missingDocs(d.user_id, null, req);
       if (missing.length) throw new ConflictException(`Documentos faltantes, vencidos o sin aprobar: ${missing.join(', ')}`);
+      const profile = await this.db.one('SELECT * FROM user_profiles WHERE user_id = $1', [d.user_id]);
+      const incomplete = missingDriverProfile(profile);
+      if (incomplete.length) throw new ConflictException(`Datos personales incompletos: falta ${incomplete.join(', ')}`);
     }
     const status = { approve: 'approved', reject: 'rejected', suspend: 'suspended' }[dto.decision];
     await this.db.tx(async (db) => {

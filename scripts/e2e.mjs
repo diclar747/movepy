@@ -1,7 +1,10 @@
 // Prueba E2E de todos los flujos MovePy contra la API local (npm run test:e2e).
 // Recorre los flujos de docs/03 y las "Pruebas mínimas" de docs/06. Re-ejecutable: usa teléfonos y matrículas aleatorios.
 import { io } from 'socket.io-client';
+import { existsSync } from 'node:fs';
 
+// Credenciales locales de prueba del panel (SUPERADMIN_EMAIL / SUPERADMIN_PASSWORD) si están en .env.
+if (existsSync('.env')) process.loadEnvFile('.env');
 const BASE = process.env.API_URL ?? 'http://localhost:3000';
 const API = `${BASE}/v1`;
 const run = String(Math.floor(Math.random() * 90) + 10) + String(Date.now()).slice(-4);
@@ -54,6 +57,14 @@ async function multipart(path, token, fields = {}, fileField = 'file', withFile 
   return { status: res.status, body: json };
 }
 const uploadAs = (token, kind) => multipart(`/uploads?kind=${kind}`, token);
+/** Foto de perfil y datos personales completos (requisito para aprobar a un conductor). */
+async function completeProfile(token, seed) {
+  const av = await uploadAs(token, 'avatar');
+  return api('PATCH', '/users/me', {
+    avatarKey: av.body.objectKey, lastName: 'Prueba', documentNumber: `${seed}${run}`.slice(0, 9), birthDate: '1990-04-12',
+    address: 'Av. Mariscal López 1234', city: 'Asunción', emergencyName: 'María Pérez', emergencyPhone: '+595981000999',
+  }, token);
+}
 const SAFETY = { auto: ['frenos_direccion', 'luces', 'neumaticos', 'cinturones', 'puertas_cerraduras', 'limpiaparabrisas'], moto: ['frenos', 'luces', 'luces_giro', 'neumaticos', 'espejos', 'casco_conductor', 'casco_acompanante'] };
 /** Expediente completo de un vehículo: documentos, fotos y declaración de seguridad. */
 async function completeDossier(token, vehicleId, category, prefix) {
@@ -98,6 +109,7 @@ async function onboardDriver(admin, phone, name, vehicle, pricing, pos) {
   await acceptDoc(u.accessToken, 'terms');
   await acceptDoc(u.accessToken, 'driver_contract');
   const d = await api('POST', '/drivers/register', {}, u.accessToken);
+  await completeProfile(u.accessToken, phone.replace(/\D/g, '').slice(-7, -6));
   const v = await api('POST', '/vehicles', { ...vehicle, ownership: 'titular', ownerName: name }, u.accessToken);
   for (const t of ['cedula', 'licencia']) await api('POST', '/drivers/documents', { documentType: t, objectKey: `docs/${phone}/${t}.jpg`, expiresAt: future(365) }, u.accessToken);
   await completeDossier(u.accessToken, v.body.id, vehicle.category, v.body.id);
@@ -207,6 +219,14 @@ async function main() {
   const earlyApprove = await api('POST', `/admin/vehicles/${veh.body.id}/review`, { decision: 'approve' }, admin.accessToken);
   check('Vehículo con documentos sin revisar no se aprueba → 409', earlyApprove.status === 409, short(earlyApprove));
   for (const doc of mine) await api('POST', `/admin/documents/${doc.id}/review`, { status: 'approved' }, admin.accessToken);
+  const noProfile = await api('POST', `/admin/drivers/${dReg.body.id}/review`, { decision: 'approve' }, admin.accessToken);
+  check('Aprobar conductor sin foto ni datos personales → 409', noProfile.status === 409 && /Datos personales/.test(noProfile.body?.message), short(noProfile));
+  const badBirth = await api('PATCH', '/users/me', { birthDate: '2020-01-01' }, dUser.accessToken);
+  check('Fecha de nacimiento imposible → 400', badBirth.status === 400, short(badBirth));
+  const pdfAvatar = await api('PATCH', '/users/me', { avatarKey: 'upload:00000000-0000-0000-0000-000000000000' }, dUser.accessToken);
+  check('Foto de perfil que no es del usuario → 400', pdfAvatar.status === 400, short(pdfAvatar));
+  const prof = await completeProfile(dUser.accessToken, '9');
+  check('Conductor completa foto y datos personales', prof.status === 200 && prof.body.profile_missing?.length === 0 && prof.body.avatar_key?.startsWith('upload:'), short(prof));
   const apD = await api('POST', `/admin/drivers/${dReg.body.id}/review`, { decision: 'approve' }, admin.accessToken);
   const apV = await api('POST', `/admin/vehicles/${veh.body.id}/review`, { decision: 'approve' }, admin.accessToken);
   check('Admin aprueba conductor y vehículo con documentos vigentes', apD.body?.status === 'approved' && apV.body?.status === 'approved', `${short(apD)} ${short(apV)}`);
@@ -590,7 +610,59 @@ async function main() {
   const fs1 = await api('GET', '/admin/finance/summary', undefined, admin.accessToken);
   check('Resumen financiero con comisión 12,5 % y conductor 87,5 %', fs1.body.commissionPercent === 12.5 && fs1.body.driverPercent === 87.5, short(fs1));
 
-  title('15. Cotización vencida, auditoría, suspensión y conciliación');
+  title('15. Panel admin: correo y contraseña, flota y fotos de perfil');
+  const avatarId = prof.body.avatar_key.slice(7);
+  const seeAvatar = await fetch(`${API}/uploads/${avatarId}`, { headers: { authorization: `Bearer ${pA.accessToken}` } });
+  check('El pasajero puede ver la foto de perfil del conductor', seeAvatar.status === 200);
+  const dDocs = (await api('GET', '/drivers/me', undefined, driver1.accessToken)).body.documents;
+  const otherDoc = await api('POST', '/uploads?kind=document', undefined, driver1.accessToken);
+  check('Subir un archivo sin adjunto → 400', otherDoc.status === 400, short(otherDoc));
+  const docUp = await uploadAs(driver1.accessToken, 'document');
+  const seeDoc = await fetch(`${API}/uploads/${docUp.body.uploadId}`, { headers: { authorization: `Bearer ${pA.accessToken}` } });
+  check('Un documento privado del conductor no lo ve otro usuario → 403', seeDoc.status === 403 && dDocs.length > 0);
+  const adminEmail = process.env.SUPERADMIN_EMAIL, adminPw = process.env.SUPERADMIN_PASSWORD;
+  if (adminEmail && adminPw) {
+    const badLogin = await api('POST', '/auth/admin/login', { email: adminEmail, password: 'no-es-la-clave' });
+    check('Admin con contraseña incorrecta → 401', badLogin.status === 401, short(badLogin));
+    const paxLogin = await api('POST', '/auth/admin/login', { email: 'pasajero@movepy.local', password: adminPw });
+    check('Cuenta inexistente o sin rol admin no entra al panel → 401', paxLogin.status === 401);
+    const adm = await api('POST', '/auth/admin/login', { email: adminEmail, password: adminPw });
+    const admMe = await api('GET', '/users/me', undefined, adm.body?.accessToken);
+    check('Super admin entra con correo y contraseña', adm.status === 200 && admMe.body?.roles?.includes('admin'), short(admMe));
+  } else {
+    check('Super admin con correo y contraseña (SUPERADMIN_EMAIL/PASSWORD no definidos: se omite)', true);
+  }
+  const fl = await api('GET', '/admin/fleet/drivers?page=1&pageSize=5', undefined, admin.accessToken);
+  check('Flota: conductores paginados', fl.status === 200 && fl.body.items.length <= 5 && fl.body.total >= 3 && fl.body.pages >= 1, short(fl));
+  const byPlate = await api('GET', `/admin/fleet/drivers?q=${encodeURIComponent(`BBB${run}`)}`, undefined, admin.accessToken);
+  check('Flota: búsqueda de conductor por matrícula', byPlate.body.items?.some((x) => x.id === driver3.driverId), short(byPlate));
+  const fv = await api('GET', '/admin/fleet/vehicles?category=moto&pageSize=50', undefined, admin.accessToken);
+  check('Flota: vehículos filtrados por categoría', fv.body.items?.length >= 1 && fv.body.items.every((v) => v.category === 'moto'), short(fv));
+  const newPhone = `+5959829${run}`;
+  const nd = await api('POST', '/admin/fleet/drivers', { phone: newPhone, firstName: 'Admin', lastName: 'Alta', documentNumber: `7${run}`.slice(0, 9), birthDate: '1985-02-02', address: 'Calle 1', city: 'Luque', emergencyName: 'Ana', emergencyPhone: '+595981000111' }, admin.accessToken);
+  check('Admin da de alta un conductor con sus datos', nd.status === 201 && nd.body.status === 'pending' && nd.body.profile_missing?.join() === 'foto de perfil', short(nd));
+  const ndDup = await api('POST', '/admin/fleet/drivers', { phone: newPhone, firstName: 'X', lastName: 'Y' }, admin.accessToken);
+  check('Alta con un teléfono que ya es conductor → 409', ndDup.status === 409, short(ndDup));
+  const ndAv = await multipart(`/admin/fleet/drivers/${nd.body.id}/avatar`, admin.accessToken);
+  check('Admin sube la foto de perfil del conductor', ndAv.status === 200 && ndAv.body.profile_missing?.length === 0, short(ndAv));
+  const ndDoc = await multipart(`/admin/fleet/drivers/${nd.body.id}/documents?documentType=cedula&expiresAt=${future(300)}`, admin.accessToken);
+  check('Admin carga un documento del conductor (queda pendiente)', ndDoc.status === 201 && ndDoc.body.review_status === 'pending', short(ndDoc));
+  const ndUp = await api('PATCH', `/admin/fleet/drivers/${nd.body.id}`, { city: 'San Lorenzo' }, admin.accessToken);
+  check('Admin edita los datos del conductor', ndUp.body?.city === 'San Lorenzo', short(ndUp));
+  const nv = await api('POST', `/admin/fleet/drivers/${nd.body.id}/vehicles`, { category: 'auto', make: 'Kia', model: 'Picanto', modelYear: 2021, plateNumber: `ADM${run}`, seats: 4, pricePerKm: 4000 }, admin.accessToken);
+  check('Admin registra un vehículo para el conductor', nv.status === 201 && nv.body.status === 'pending', short(nv));
+  const nvPh = await multipart(`/admin/fleet/vehicles/${nv.body.id}/photos?angle=frente`, admin.accessToken);
+  const nvUp = await api('PATCH', `/admin/fleet/vehicles/${nv.body.id}`, { color: 'Gris' }, admin.accessToken);
+  check('Admin sube fotos y edita el vehículo', nvPh.status === 201 && nvUp.body?.color === 'Gris' && nvUp.body.photos?.length === 1, short(nvUp));
+  const nvDel = await api('DELETE', `/admin/fleet/vehicles/${nv.body.id}`, undefined, admin.accessToken);
+  check('Vehículo sin viajes se elimina', nvDel.body?.result === 'deleted', short(nvDel));
+  const ndDel = await api('DELETE', `/admin/fleet/drivers/${nd.body.id}`, undefined, admin.accessToken);
+  const ndGone = await api('GET', `/admin/fleet/drivers/${nd.body.id}`, undefined, admin.accessToken);
+  check('Conductor sin viajes se elimina por completo', ndDel.body?.result === 'deleted' && ndGone.status === 404, short(ndDel));
+  const d3Del = await api('DELETE', `/admin/fleet/vehicles/${driver3.vehicleId}`, undefined, pA.accessToken);
+  check('Un pasajero no puede usar la administración de flota → 403', d3Del.status === 403, short(d3Del));
+
+  title('16. Cotización vencida, auditoría, suspensión y conciliación');
   const own = await api('POST', '/bookings', { quoteId: q1.body.quoteId, optionId: opt1.optionId, idempotencyKey: `idem-${run}-x` }, pB.accessToken);
   check('No se puede usar la cotización de otro pasajero → 404', own.status === 404, short(own));
   const audit = await api('GET', '/admin/audit-logs?limit=500', undefined, admin.accessToken);

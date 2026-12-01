@@ -4,6 +4,11 @@
 import { logo, icon, esc } from '/shared/movepy.js';
 
 const seenKey = (app) => `movepy:welcome:${app}`;
+/** Foto de fondo del ingreso por app (Unsplash, licencia libre): ciudad de noche con tránsito. */
+const LOGIN_IMG = {
+  pasajero: 'https://images.unsplash.com/photo-1542642839-4792527ea1df?auto=format&fit=crop&w=1100&q=80',
+  conductor: 'https://images.unsplash.com/photo-1608142129869-8bc08524503a?auto=format&fit=crop&w=1100&q=80',
+};
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
@@ -17,6 +22,7 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
  */
 export function renderWelcome(root, o) {
   const total = o.slides.length;
+  o = { ...o, loginImg: o.loginImg ?? LOGIN_IMG[o.app] };
   const startAtLogin = o.startAtLogin ?? hasSeen(o.app);
   const n = (i) => String(i + 1).padStart(2, '0');
 
@@ -66,7 +72,8 @@ export function renderWelcome(root, o) {
     </nav>
     <div class="wl-scroller" id="wlScroller">
       ${o.slides.map(slide).join('')}
-      <section class="wl-slide wl-login" data-i="${total}" aria-label="Ingresar">
+      <section class="wl-slide wl-login ${o.loginImg ? 'has-img' : ''}" data-i="${total}" aria-label="Ingresar">
+        ${o.loginImg ? `<div class="wl-login-bg" aria-hidden="true"><img src="${esc(o.loginImg)}" alt="" ${startAtLogin ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" onerror="this.remove()"></div>` : ''}
         <div class="wl-login-head wl-anim">
           <div class="wl-login-logo">${logo(52, true)}</div>
           <h2>${o.loginTitle}</h2>

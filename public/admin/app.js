@@ -35,6 +35,13 @@ const EXTRA = {
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
   upload: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>',
+  'eye-off': '<path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  'user-plus': '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
 };
 const ic = (name, size = 20, extra = '') => EXTRA[name]
   ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${EXTRA[name]}</svg>`
@@ -47,6 +54,8 @@ const session = createSession('admin');
 const api = createApi(session, { onLogout: () => showLogin('Tu sesión expiró. Ingresá nuevamente.') });
 const S = { me: null, users: new Map(), drivers: [], totals: null, live: null, connected: false, cleanup: null, timers: [], banner: null, blobs: [], counts: {}, fin: null, param: null };
 const app = $('#app');
+/** Archivos privados ya descargados (clave → Promise<blob URL>); se liberan al cambiar de vista. */
+const fileCache = new Map();
 
 const fullName = (u) => [u?.first_name, u?.last_name].filter(Boolean).join(' ') || u?.phone || '—';
 const userName = (id) => (S.users.get(id) ? fullName(S.users.get(id)) : id ? `#${String(id).slice(0, 8)}` : '—');
@@ -131,13 +140,90 @@ function showLogin(error = '') {
     </section>
     <section class="login-pane"><div class="login-card" id="login-card"></div></section>
   </div>`;
-  renderPhoneStep(error);
+  renderEmailStep(error);
+}
+
+/** Campo de contraseña con botón para mostrar u ocultar. */
+const pwField = (id, label, { autocomplete = 'current-password', placeholder = '' } = {}) => `
+  <label class="field"><span>${esc(label)}</span>
+    <div class="input-group pw-group"><input class="input" id="${id}" name="${id}" type="password" autocomplete="${autocomplete}" placeholder="${esc(placeholder)}" maxlength="200">
+      <button type="button" class="pw-toggle" data-pw="${id}" aria-label="Mostrar contraseña" title="Mostrar contraseña">${ic('eye', 18)}</button></div>
+  </label>`;
+function bindPwToggles(root) {
+  $$('[data-pw]', root).forEach((b) => { b.onclick = () => {
+    const inp = root.querySelector(`#${b.dataset.pw}`); const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    b.innerHTML = ic(show ? 'eye-off' : 'eye', 18);
+    b.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña'); b.title = b.getAttribute('aria-label');
+    inp.focus();
+  }; });
+}
+
+/** Login principal del Super Admin: correo y contraseña. */
+function renderEmailStep(error = '', email = '') {
+  const card = $('#login-card');
+  card.innerHTML = `
+    <h2>Iniciá sesión</h2>
+    <p class="lead">Ingresá con tu correo y contraseña de administración.</p>
+    ${error ? `<div class="error">${ic('alert', 18)}<span>${esc(error)}</span></div>` : ''}
+    <form id="email-form" class="stack" style="--gap:14px" novalidate>
+      <label class="field"><span>Correo</span>
+        <div class="input-group"><div class="addon">${ic('mail', 17)}</div><input class="input" id="email" type="email" inputmode="email" autocomplete="username" placeholder="vos@movepy.com.py" value="${esc(email)}" maxlength="200"></div>
+      </label>
+      ${pwField('password', 'Contraseña')}
+      <button class="btn primary lg block" type="submit" id="email-go">Ingresar ${ic('arrow-right', 18)}</button>
+    </form>
+    <div class="or">o</div>
+    <button class="alt-login" id="to-phone" type="button">${ic('chat', 18)}<span class="grow"><b>Ingresar con código por WhatsApp</b><small>Para operadores sin contraseña</small></span>${ic('chevron-right', 18)}</button>
+    <p class="legal">Solo cuentas con rol Admin u Operador. Todas las acciones quedan registradas en auditoría.</p>`;
+  bindPwToggles(card);
+  $('#to-phone').onclick = () => renderPhoneStep();
+  const form = $('#email-form');
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const mail = $('#email').value.trim(); const pass = $('#password').value;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return loginError('Ingresá un correo válido.', '#email');
+    if (!pass) return loginError('Ingresá tu contraseña.', '#password');
+    const btn = $('#email-go'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Ingresando…';
+    try {
+      await adminLogin(mail, pass);
+      const me = await api.get('/users/me');
+      if (!me.roles?.some((r) => r === 'admin' || r === 'operator')) { await api.logout(); return renderEmailStep('Esta cuenta no tiene permisos de administración.', mail); }
+      S.me = me;
+      boot();
+    } catch (err) {
+      btn.disabled = false; btn.innerHTML = `Ingresar ${ic('arrow-right', 18)}`;
+      loginError(err.status === 429 ? (err.message || 'Demasiados intentos. Esperá unos minutos y volvé a intentar.') : errMsg(err), '#password');
+    }
+  };
+  setTimeout(() => (email ? $('#password') : $('#email'))?.focus(), 50);
+}
+function loginError(msg, focusSel) {
+  const card = $('#login-card'); if (!card) return;
+  let box = card.querySelector('.error');
+  if (!box) { box = document.createElement('div'); box.className = 'error'; card.querySelector('.lead').after(box); }
+  box.innerHTML = `${ic('alert', 18)}<span>${esc(msg)}</span>`;
+  const f = focusSel && card.querySelector(focusSel); if (f) { f.focus(); f.select?.(); }
+}
+/** POST /auth/admin/login sin pasar por el renovador de sesión (un 401 acá es credencial incorrecta, no sesión vencida). */
+async function adminLogin(email, password) {
+  const res = await fetch('/v1/auth/admin/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password }) });
+  const text = await res.text();
+  let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!res.ok) {
+    const msg = Array.isArray(data?.message) ? data.message.join(' · ') : data?.message;
+    const e = new Error(res.status === 401 ? (msg || 'Correo o contraseña incorrectos') : res.status === 429 ? (msg || 'Demasiados intentos. Esperá unos minutos.') : (msg || `Error ${res.status}`));
+    e.status = res.status; throw e;
+  }
+  session.set({ email, accessToken: data.accessToken, refreshToken: data.refreshToken });
+  return data;
 }
 
 function renderPhoneStep(error = '', phone = '') {
   const card = $('#login-card');
   card.innerHTML = `
-    <h2>Iniciá sesión</h2>
+    <button class="back" id="to-email" type="button">${ic('arrow-left', 16)} Ingresar con correo y contraseña</button>
+    <h2>Código por WhatsApp</h2>
     <p class="lead">Ingresá tu número para recibir un código de acceso por WhatsApp.</p>
     ${error ? `<div class="error">${ic('alert', 18)}<span>${esc(error)}</span></div>` : ''}
     <form id="phone-form" class="stack" style="--gap:14px">
@@ -153,6 +239,7 @@ function renderPhoneStep(error = '', phone = '') {
       <span class="go">${ic('arrow-right', 20)}</span>
     </button>` : ''}
     <p class="legal">Solo cuentas con rol Admin u Operador. Todas las acciones quedan registradas en auditoría.</p>`;
+  $('#to-email').onclick = () => renderEmailStep();
   $('#phone-form').onsubmit = async (e) => {
     e.preventDefault();
     const digits = $('#phone').value.replace(/\D/g, '').replace(/^595/, '').replace(/^0/, '');
@@ -285,8 +372,9 @@ function teardown() {
 }
 function runCleanup() {
   try { S.cleanup?.(); } catch { /* noop */ }
-  S.cleanup = null;
+  S.cleanup = null; S.onSearch = null;
   S.blobs.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  fileCache.clear();
   $$('.modal-scrim').forEach((m) => m.remove());
 }
 
@@ -358,7 +446,7 @@ function renderShell() {
   $('#bell').onclick = (e) => { e.stopPropagation(); toggleFeed(); };
   $('#refresh-btn').onclick = async (e) => { const b = e.currentTarget; b.classList.add('spinning'); await Promise.all([refreshCounters(), loadUsers()]); route(true); setTimeout(() => b.classList.remove('spinning'), 500); };
   $('#me-btn').onclick = (e) => { e.stopPropagation(); toggleMenu(); };
-  $('#q').oninput = applySearch;
+  $('#q').oninput = () => (S.onSearch ? S.onSearch($('#q').value) : applySearch());
   window.addEventListener('scroll', onScroll, { passive: true });
 }
 // ---------- menú lateral minimizable ----------
@@ -482,14 +570,50 @@ function toggleMenu() {
   const name = fullName(S.me);
   const ps = pushState();
   const m = popover(`
-    <div class="head">${avatar(name)}<div class="grow"><b>${esc(name)}</b><div class="xs muted">${esc(S.me.phone)}</div><div class="roles" style="margin-top:5px">${(S.me.roles || []).map((r) => `<span class="role ${r}">${ROLE_ES[r] ?? r}</span>`).join('')}</div></div></div>
+    <div class="head">${avatar(name)}<div class="grow" style="min-width:0"><b>${esc(name)}</b><div class="xs muted ellipsis">${esc(S.me.email || S.me.phone || '')}</div><div class="roles" style="margin-top:5px">${(S.me.roles || []).map((r) => `<span class="role ${r}">${ROLE_ES[r] ?? r}</span>`).join('')}</div></div></div>
     <button id="menu-push" ${ps.on || ps.blocked ? 'disabled' : ''} class="${ps.on ? 'ok' : ''}">${ic(ps.icon, 17)} <span class="grow" style="text-align:left">${ps.label}<small class="block xs muted">${ps.sub}</small></span></button>
+    <button id="menu-pass">${ic('key', 17)} Cambiar contraseña</button>
     <a href="#/configuracion">${ic('settings', 17)} Configuración</a>
     ${isAdmin() ? `<a href="#/auditoria">${ic('scroll', 17)} Auditoría y aceptaciones</a>` : ''}
     <div class="divider"></div>
     <button class="danger" id="menu-logout">${ic('logout', 17)} Cerrar sesión</button>`, 'me');
   m.querySelector('#menu-logout').onclick = logout;
+  m.querySelector('#menu-pass').onclick = () => { closePopovers(); passwordModal(); };
   m.querySelector('#menu-push').onclick = (e) => { e.stopPropagation(); activatePush(e.currentTarget); };
+}
+
+/** Cambio de contraseña de la cuenta del panel. */
+function passwordModal() {
+  formModal({
+    title: 'Cambiar contraseña', icon: 'key', submit: `${ic('check', 16)} Guardar contraseña`, wide: false,
+    sub: 'Mínimo 10 caracteres, con letras y números.',
+    body: `<div class="stack" style="--gap:12px">
+      ${pwField('pw-cur', 'Contraseña actual', { placeholder: 'Si nunca definiste una, dejala vacía' })}
+      ${pwField('pw-new', 'Nueva contraseña', { autocomplete: 'new-password' })}
+      ${pwField('pw-rep', 'Repetir nueva contraseña', { autocomplete: 'new-password' })}
+      <div class="pw-meter" id="pw-meter"><i></i><i></i><i></i><span>Escribí la nueva contraseña</span></div>
+    </div>`,
+    onOpen: ({ $m, el }) => {
+      bindPwToggles(el);
+      const meter = $m('#pw-meter');
+      $m('#pw-new').addEventListener('input', () => {
+        const v = $m('#pw-new').value;
+        const score = (v.length >= 10) + (/[a-zA-Z]/.test(v) && /\d/.test(v)) + (v.length >= 14 || /[^a-zA-Z0-9]/.test(v));
+        meter.dataset.s = v ? score : '';
+        meter.querySelector('span').textContent = !v ? 'Escribí la nueva contraseña' : score >= 3 ? 'Contraseña fuerte' : score === 2 ? 'Cumple los requisitos' : 'Muy corta o sin letras y números';
+      });
+      setTimeout(() => $m('#pw-cur').focus(), 60);
+    },
+    onSubmit: async ({ val, invalid }) => {
+      const cur = val('pw-cur', false), nw = val('pw-new', false), rep = val('pw-rep', false);
+      if (nw.length < 10) return invalid('pw-new', 'Al menos 10 caracteres.');
+      if (!/[a-zA-Z]/.test(nw) || !/\d/.test(nw)) return invalid('pw-new', 'Usá letras y números.');
+      if (rep !== nw) return invalid('pw-rep', 'Las contraseñas no coinciden.');
+      if (cur && cur === nw) return invalid('pw-new', 'La nueva contraseña debe ser distinta de la actual.');
+      await api.post('/users/me/password', { ...(cur ? { currentPassword: cur } : {}), newPassword: nw });
+      toast('Contraseña actualizada', 'success');
+    },
+  });
 }
 
 /** Centro de notificaciones: eventos en tiempo real de esta sesión. */
@@ -686,6 +810,73 @@ function openModal(html, { wide = false, cls = '', onClose } = {}) {
   document.addEventListener('keydown', onKey);
   document.body.append(scrim);
   return { el: scrim, close };
+}
+
+/**
+ * Modal de formulario: encabezado, cuerpo, errores por campo, estado ocupado y Enter para enviar.
+ * `onSubmit({ val, invalid, form, $m })` devuelve false (o llama a `invalid`) para dejarlo abierto; si lanza un error se muestra arriba del pie.
+ */
+function formModal({ title, sub = '', icon: icn = 'edit', tile = 'tile-violet', body, submit = 'Guardar', tone = 'primary', wide = true, onOpen, onSubmit }) {
+  const m = openModal(`
+    <form class="fm" novalidate>
+      <div class="fm-head"><div class="icon-tile ${tile}">${ic(icn, 20)}</div><div class="grow"><h3>${esc(title)}</h3>${sub ? `<p>${sub}</p>` : ''}</div><button type="button" class="btn ghost icon sm" data-x aria-label="Cerrar">${ic('x', 18)}</button></div>
+      <div class="fm-body">${body}<div class="fm-err" data-err></div></div>
+      <div class="modal-foot"><button type="button" class="btn ghost" data-x>Cancelar</button><button class="btn ${tone}" type="submit" data-ok>${submit}</button></div>
+    </form>`, { wide, cls: 'form-modal' });
+  const el = m.el; const form = el.querySelector('form');
+  const $m = (s) => el.querySelector(s);
+  const errBox = $m('[data-err]'); const ok = $m('[data-ok]'); const okHtml = ok.innerHTML;
+  $$('[data-x]', el).forEach((b) => { b.onclick = m.close; });
+  const fieldOf = (name) => form.elements[name] || el.querySelector(`#${name}`);
+  const val = (name, trim = true) => { const f = fieldOf(name); if (!f) return ''; if (f.type === 'checkbox') return f.checked; return trim ? String(f.value ?? '').trim() : String(f.value ?? ''); };
+  const clearErrs = () => { errBox.innerHTML = ''; $$('.field.bad', el).forEach((f) => { f.classList.remove('bad'); f.querySelector('.f-err')?.remove(); }); };
+  const invalid = (name, msg) => {
+    const f = fieldOf(name); const wrap = f?.closest('.field');
+    if (wrap) { wrap.classList.add('bad'); wrap.querySelector('.f-err')?.remove(); wrap.insertAdjacentHTML('beforeend', `<small class="f-err">${esc(msg)}</small>`); f.focus(); }
+    else errBox.innerHTML = `<div class="dec-err">${ic('alert', 16)}<span>${esc(msg)}</span></div>`;
+    return false;
+  };
+  form.addEventListener('input', (e) => { const w = e.target.closest('.field.bad'); if (w) { w.classList.remove('bad'); w.querySelector('.f-err')?.remove(); } });
+  let busy = false;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    clearErrs();
+    busy = true; ok.disabled = true; ok.innerHTML = '<span class="spinner" style="width:15px;height:15px"></span> Guardando…';
+    try {
+      const r = await onSubmit({ val, invalid, form, $m, el });
+      if (r !== false) { m.close(); return; }
+    } catch (err) {
+      errBox.innerHTML = `<div class="dec-err">${ic('alert', 16)}<span>${esc(errMsg(err))}</span></div>`;
+    }
+    busy = false; ok.disabled = false; ok.innerHTML = okHtml;
+  };
+  onOpen?.({ $m, el, form, val });
+  if (!onOpen) setTimeout(() => form.querySelector('input:not([type=hidden]):not([disabled]), select, textarea')?.focus(), 60);
+  return { ...m, $m, form };
+}
+
+/** Zona para soltar o elegir un archivo dentro de un formulario. `bind` devuelve una función que entrega el archivo elegido. */
+const dropzone = (id, { accept = 'image/png,image/jpeg,image/webp', hint = 'Imagen JPG, PNG o WebP · máx. 6 MB' } = {}) => `
+  <div class="field"><span>Archivo</span>
+    <label class="dropzone" id="${id}"><input type="file" accept="${accept}" hidden>
+      <span class="dz-empty">${ic('upload', 22)}<b>Arrastrá el archivo o hacé clic</b><small>${esc(hint)}</small></span>
+      <span class="dz-file" hidden>${ic('file', 20)}<span class="grow"><b></b><small></small></span><span class="badge success plain">Listo</span></span></label></div>`;
+function bindDropzone(root, id, onErr) {
+  const drop = root.querySelector(`#${id}`); let file = null;
+  const set = (f) => {
+    if (!f) return;
+    if (f.size > 6 * 1024 * 1024) { onErr?.('El archivo supera 6 MB.'); return; }
+    file = f; drop.closest('.field')?.classList.remove('bad'); drop.closest('.field')?.querySelector('.f-err')?.remove();
+    drop.querySelector('.dz-empty').hidden = true; drop.querySelector('.dz-file').hidden = false;
+    drop.querySelector('.dz-file b').textContent = f.name;
+    drop.querySelector('.dz-file small').textContent = `${(f.size / 1024).toLocaleString('es-PY', { maximumFractionDigits: 0 })} KB · ${f.type || 'archivo'}`;
+  };
+  drop.querySelector('input').onchange = (e) => set(e.target.files[0]);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); set(e.dataTransfer.files[0]); };
+  return () => file;
 }
 
 const emptyState = (icn, title, text = '', tone = 'tile-violet') => `<div class="empty-state"><div class="icon-tile ${tone}">${ic(icn, 26)}</div><h4>${esc(title)}</h4>${text ? `<p>${esc(text)}</p>` : ''}</div>`;
@@ -899,7 +1090,7 @@ function updateDashboard(d, first = false) {
         <div class="cat-row">${catIcon(c, 18)}<div><div class="name">${CAT[c].label}</div><div class="bar"><i style="width:${(v / maxC) * 100}%;background:${CAT[c].color}"></i></div></div><div class="n">${n(v)}</div></div>`; }).join('')}
       <div style="margin-top:10px;text-align:right"><a class="link" href="#/conductores" id="see-online">Ver todos ${ic('arrow-right', 15)}</a></div>
     </div>`;
-  $('#see-online').onclick = () => { driversFilter = 'online'; };
+  $('#see-online').onclick = () => { FLEET.drivers.status = ''; FLEET.drivers.q = ''; FLEET.drivers.page = 1; };
   // Top conductores
   $('#d-top').innerHTML = `
     <div class="card-head"><div><h3>Mejores conductores</h3><div class="sub">Por viajes completados</div></div><div class="actions"><a class="link" href="#/conductores">Ver flota ${ic('arrow-right', 15)}</a></div></div>
@@ -1046,101 +1237,729 @@ function rolesModal(u, onDone) {
 }
 
 // ---------------------------------------------------------------------------
-// Conductores
+// Flota: utilidades compartidas por Conductores y Vehículos
 // ---------------------------------------------------------------------------
-let driversFilter = '';
-async function viewDrivers(view) {
-  view.innerHTML = tableSkeleton();
-  let list;
-  try { list = await api.get('/admin/drivers?limit=500'); } catch (e) { view.innerHTML = emptyState('alert', 'No pudimos cargar los conductores', errMsg(e), 'tile-red'); return; }
-  if (currentRoute !== 'conductores') return;
-  S.drivers = list;
-  const c = (s) => list.filter((d) => d.status === s).length;
-  const online = list.filter((d) => d.online).length;
-  const rows = list.filter((d) => !driversFilter || (driversFilter === 'online' ? d.online : d.status === driversFilter));
-  const chips = [['', 'Todos', list.length], ['online', 'En línea', online], ['pending', 'Pendientes', c('pending')], ['approved', 'Aprobados', c('approved')], ['suspended', 'Suspendidos', c('suspended')], ['rejected', 'Rechazados', c('rejected')]];
-  view.innerHTML = `
-    <div class="toolbar"><div class="chips">${chips.map(([k, l, cnt]) => `<button class="chip ${driversFilter === k ? 'on' : ''}" data-f="${k}">${l} <span class="n">${cnt}</span></button>`).join('')}</div><span class="spacer"></span><a class="btn sm soft" href="#/verificacion">${ic('idcard', 16)} Cola de verificación</a></div>
-    <div class="card table-card"><div class="table-scroll"><table class="table"><thead><tr><th>Conductor</th><th>Vehículo</th><th>Conexión</th><th class="num">Desempeño</th><th>Documentos</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${rows.map((d) => { const nm = [d.first_name, d.last_name].filter(Boolean).join(' ') || d.phone; const [cat, model, pl] = (d.vehicle || '').split(' · '); return `
-      <tr data-s="${esc(`${nm} ${d.phone} ${d.vehicle ?? ''} ${STATUS_ES[d.status] ?? d.status}`)}">
-        <td>${who(nm, d.phone)}</td>
-        <td>${d.vehicle ? `<span class="veh">${catIcon(cat)}<span><b style="display:block;font-weight:600;font-size:13.5px">${esc(model)}</b>${plate(pl)}</span></span>` : '<span class="muted small">Sin vehículo</span>'}</td>
-        <td><span class="online-ind ${d.online ? '' : 'off'}"><i></i>${d.online ? 'En línea' : 'Desconectado'}</span></td>
-        <td class="num"><div class="perf">${d.rating != null ? `<span class="rating">${icon('star', 13)} ${Number(d.rating).toFixed(2)}</span>` : '<span class="muted small">Sin calificar</span>'}<small>${n(d.completed_trips)} viaje${d.completed_trips === 1 ? '' : 's'}</small></div></td>
-        <td>${d.pending_documents ? `<a class="badge warning" href="#/verificacion">${d.pending_documents} por revisar</a>` : '<span class="badge success plain">Al día</span>'}</td>
-        <td>${st(d.status)}</td>
-        <td class="act">${driverActions(d)}</td>
-      </tr>`; }).join('') || `<tr><td colspan="7">${emptyState('steering', 'No hay conductores con este filtro')}</td></tr>`}
-    ${searchEmpty(7)}</tbody></table></div></div>`;
-  $$('[data-f]', view).forEach((b) => { b.onclick = () => { driversFilter = b.dataset.f; viewDrivers(view); }; });
-  bindDriverActions(view, () => viewDrivers(view));
-  applySearch();
+// ---------- utilidades de flota (búsqueda en el servidor, paginado, archivos privados) ----------
+const patch = (p, b) => api.request('PATCH', p, b ?? {});
+const qs = (o) => { const p = new URLSearchParams(); Object.entries(o).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); }); return p.toString(); };
+const drvName = (d) => [d?.first_name, d?.last_name].filter(Boolean).join(' ') || d?.phone || '—';
+const isUploadKey = (k) => String(k || '').startsWith('upload:');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ageOf = (iso) => { if (!iso) return null; const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); const now = new Date(); let a = now.getFullYear() - y; if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--; return a; };
+const fmtDay = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('es-PY', { day: '2-digit', month: 'short', year: 'numeric' }); };
+const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const PY_CITIES = ['Asunción', 'Luque', 'San Lorenzo', 'Fernando de la Mora', 'Lambaré', 'Capiatá', 'Limpio', 'Mariano Roque Alonso', 'Ñemby', 'Villa Elisa', 'San Antonio', 'Itauguá', 'Areguá', 'Encarnación', 'Ciudad del Este', 'Coronel Oviedo', 'Pedro Juan Caballero', 'Caaguazú', 'Villarrica', 'Concepción'];
+const VEH_MAKES = ['Toyota', 'Hyundai', 'Kia', 'Nissan', 'Chevrolet', 'Volkswagen', 'Suzuki', 'Honda', 'Fiat', 'Renault', 'Peugeot', 'Ford', 'Mitsubishi', 'Chery', 'JAC', 'Yamaha', 'Kenton', 'Star', 'Leopard', 'Taiyang'];
+const PERSONAL_DOCS = ['cedula', 'licencia'];
+const VEHICLE_DOCS = ['cedula_verde', 'habilitacion', 'seguro'];
+const DOC_ST = { pending: ['Por revisar', 'warning'], approved: ['Aprobado', 'success'], rejected: ['Observado', 'danger'] };
+const docBadge = (doc) => {
+  if (doc.expires_at && new Date(doc.expires_at) < Date.now()) return '<span class="badge danger">Vencido</span>';
+  const [l, t] = DOC_ST[doc.review_status] ?? [doc.review_status, ''];
+  return `<span class="badge ${t}">${esc(l)}</span>`;
+};
+
+/** blob URL de un archivo privado, con caché mientras dure la vista (se libera en runCleanup). */
+function fileUrl(key) {
+  if (!fileCache.has(key)) {
+    fileCache.set(key, privateFileUrl(session, key).then((f) => { S.blobs.push(f.url); return f.url; }).catch((e) => { fileCache.delete(key); throw e; }));
+  }
+  return fileCache.get(key);
 }
-function driverActions(d) {
-  if (d.status === 'pending') return `<button class="btn sm success" data-dr="${d.id}" data-dec="approve">${ic('check', 15)} Aprobar</button><button class="btn sm danger-soft" data-dr="${d.id}" data-dec="reject">Rechazar</button>`;
-  if (d.status === 'approved') return `<button class="btn sm danger-soft" data-dr="${d.id}" data-dec="suspend">${ic('ban', 15)} Suspender</button>`;
-  return `<button class="btn sm soft" data-dr="${d.id}" data-dec="approve">${ic('undo', 15)} Reactivar</button>`;
+/** Avatar con foto (archivo privado) o iniciales. */
+const photoAvatar = (name, key, cls = '') => (isUploadKey(key)
+  ? `<span class="avatar has-img ${cls}" data-avatar="${esc(key)}">${esc(initials(name))}</span>`
+  : avatar(name, cls));
+function loadAvatars(root) {
+  $$('[data-avatar]', root).forEach((el) => {
+    const key = el.dataset.avatar; el.removeAttribute('data-avatar');
+    fileUrl(key).then((url) => { el.innerHTML = `<img src="${url}" alt="">`; }).catch(() => {});
+  });
 }
-function bindDriverActions(root, reload) {
-  $$('[data-dr]', root).forEach((b) => { b.onclick = async () => {
-    const d = S.drivers.find((x) => x.id === b.dataset.dr) || { id: b.dataset.dr };
-    const nm = [d.first_name, d.last_name].filter(Boolean).join(' ') || 'el conductor';
-    await reviewDriver(d.id, nm, b.dataset.dec) && reload();
-  }; });
+
+const PAGE_SIZES = [10, 20, 50, 100];
+function pagerHtml(r) {
+  return `<div class="pager">
+    <span class="pg-info">Página <b>${r.page}</b> de <b>${r.pages}</b> · ${n(r.total)} resultado${r.total === 1 ? '' : 's'}</span>
+    <span class="spacer"></span>
+    <label class="pg-size"><span>Por página</span><select class="input" data-pgsize aria-label="Resultados por página">${PAGE_SIZES.map((s) => `<option value="${s}" ${s === r.pageSize ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <div class="pg-nav"><button class="btn sm ghost" data-pg="-1" ${r.page <= 1 ? 'disabled' : ''} aria-label="Página anterior">${ic('arrow-left', 15)}<span>Anterior</span></button><button class="btn sm ghost" data-pg="1" ${r.page >= r.pages ? 'disabled' : ''} aria-label="Página siguiente"><span>Siguiente</span>${ic('arrow-right', 15)}</button></div>
+  </div>`;
 }
-async function reviewDriver(id, nm, dec) {
-  const cfg = {
-    approve: { title: `¿Aprobar a ${nm}?`, message: 'Podrá conectarse y recibir viajes. Se verifica que sus documentos requeridos estén aprobados y vigentes.', confirm: 'Aprobar conductor', tone: 'success', icon: 'check-circle' },
-    reject: { title: `¿Rechazar a ${nm}?`, message: 'La postulación quedará rechazada y se notificará al conductor.', confirm: 'Rechazar', tone: 'danger', icon: 'x', reason: true, reasonLabel: 'Motivo del rechazo (se envía al conductor)', reasonRequired: true },
-    suspend: { title: `¿Suspender a ${nm}?`, message: 'Se desconectará de inmediato y no podrá recibir nuevos viajes.', confirm: 'Suspender', tone: 'danger', icon: 'ban', reason: true, reasonLabel: 'Motivo de la suspensión', reasonRequired: true },
-  }[dec];
-  const ok = await confirmDialog(cfg);
-  if (!ok) return false;
-  const r = await act(() => api.post(`/admin/drivers/${id}/review`, { decision: dec, ...(ok.reason ? { reason: ok.reason } : {}) }), { approve: `${nm} fue aprobado`, reject: `${nm} fue rechazado`, suspend: `${nm} fue suspendido` }[dec]);
-  if (r) refreshCounters();
-  return !!r;
+function bindPager(root, st, load) {
+  $$('[data-pg]', root).forEach((b) => { b.onclick = () => { st.page += Number(b.dataset.pg); load({ top: true }); }; });
+  const sz = $('[data-pgsize]', root); if (sz) sz.onchange = () => { st.pageSize = Number(sz.value); st.page = 1; load({ top: true }); };
+}
+const searchBox = (val, ph) => `<label class="fl-search">${ic('search', 17)}<input type="search" data-fq placeholder="${esc(ph)}" value="${esc(val)}" autocomplete="off" spellcheck="false" aria-label="Buscar"></label>`;
+/** Búsqueda en el servidor con espera de 320 ms; el buscador de la barra superior también la alimenta. */
+function bindSearch(root, st, load) {
+  const inp = $('[data-fq]', root); let t = null;
+  const run = (v) => { clearTimeout(t); if (v.trim() === st.q) return; st.q = v.trim(); st.page = 1; load({ counts: true }); };
+  inp.oninput = () => { clearTimeout(t); t = setTimeout(() => run(inp.value), 320); };
+  inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); run(inp.value); } };
+  S.onSearch = (v) => { inp.value = v; clearTimeout(t); t = setTimeout(() => run(v), 320); };
+}
+const chipsHtml = (list, cur, counts = {}) => list.map(([k, l]) => `<button class="chip ${cur === k ? 'on' : ''}" data-f="${k}">${l}${counts[k] != null ? ` <span class="n">${n(counts[k])}</span>` : ''}</button>`).join('');
+const rowBtn = (attr, id, icn, title, cls = 'ghost') => `<button class="btn sm icon ${cls}" ${attr}="${id}" title="${title}" aria-label="${title}">${ic(icn, 15)}</button>`;
+
+/**
+ * Lista paginada genérica: `fetchPage(st)` trae la página, `countsFor(st)` (opcional) los totales de los chips
+ * y `render(r, card)` dibuja la tabla. Devuelve `load({ counts, top })`.
+ */
+function fleetList(view, { route, st, chips, chipKey, fetchPage, countsFor, render }) {
+  let seq = 0; const counts = {};
+  const card = $('#fl-card', view); const chipBox = $('#fl-chips', view);
+  const bindChips = () => $$('[data-f]', chipBox).forEach((b) => { b.onclick = () => { if (st[chipKey] === b.dataset.f) return; st[chipKey] = b.dataset.f; st.page = 1; load({ counts: true }); }; });
+  chipBox.innerHTML = chipsHtml(chips, st[chipKey]); bindChips();
+  const load = async ({ counts: withCounts = false, top = false } = {}) => {
+    const my = ++seq;
+    card.classList.add('loading');
+    try {
+      const [r, cnt] = await Promise.all([fetchPage(st), withCounts && countsFor ? countsFor(st) : null]);
+      if (my !== seq || currentRoute !== route || S.param) return;
+      if (r.total && st.page > r.pages) { st.page = r.pages; load(); return; }
+      st.page = r.page;
+      if (cnt) chips.forEach(([k], i) => { counts[k] = cnt[i]; });
+      chipBox.innerHTML = chipsHtml(chips, st[chipKey], counts); bindChips();
+      card.innerHTML = render(r) + (r.total ? pagerHtml(r) : '');
+      bindPager(card, st, load);
+      bindRowLinks(card);
+      $$('[data-go-btn]', card).forEach((b) => { b.onclick = () => { location.hash = b.closest('tr').dataset.go; }; });
+      loadAvatars(card);
+      if (top) { $('.table-scroll', card)?.scrollTo({ top: 0 }); if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      card.dataset.loaded = '1';
+      render.after?.(r, card, () => load({ counts: true }));
+    } catch (e) {
+      if (my === seq) card.innerHTML = emptyState('alert', 'No pudimos cargar la lista', errMsg(e), 'tile-red');
+    } finally { if (my === seq) card.classList.remove('loading'); }
+  };
+  bindSearch(view, st, load);
+  return load;
+}
+function bindRowLinks(root) {
+  $$('tr[data-go]', root).forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('a,button,input,select,label')) location.hash = tr.dataset.go; }; });
 }
 
 // ---------------------------------------------------------------------------
-// Vehículos
+// Conductores: lista paginada, ficha, alta, edición y baja
 // ---------------------------------------------------------------------------
-let vehFilter = '';
+const FLEET = {
+  drivers: { q: '', status: '', page: 1, pageSize: 20 },
+  vehicles: { q: '', status: '', category: '', page: 1, pageSize: 20 },
+};
+const DRV_CHIPS = [['', 'Todos'], ['pending', 'Pendientes'], ['approved', 'Aprobados'], ['suspended', 'Suspendidos'], ['rejected', 'Rechazados']];
+
+async function viewDrivers(view) {
+  if (S.param) return viewDriverDetail(view, S.param);
+  const st = FLEET.drivers;
+  view.innerHTML = `
+    <div class="toolbar fl-toolbar">
+      ${searchBox(st.q, 'Buscar por nombre, teléfono, correo, cédula, ciudad o patente…')}
+      <span class="spacer"></span>
+      <a class="btn soft" href="#/verificacion">${ic('idcard', 16)} <span>Cola de verificación</span></a>
+      ${isAdmin() ? `<button class="btn primary" id="new-driver">${ic('user-plus', 17)} <span>Nuevo conductor</span></button>` : ''}
+    </div>
+    <div class="toolbar"><div class="chips" id="fl-chips"></div></div>
+    <div class="card table-card fl-card" id="fl-card">${skeletonRows(7)}</div>`;
+  const render = (r) => driversTable(r, st);
+  render.after = (r, card, reload) => {
+    const byId = new Map(r.items.map((d) => [d.id, d]));
+    $$('[data-d-edit]', card).forEach((b) => { b.onclick = () => driverForm(byId.get(b.dataset.dEdit), reload); });
+    $$('[data-d-del]', card).forEach((b) => { b.onclick = async () => { if (await deleteDriver(byId.get(b.dataset.dDel))) reload(); }; });
+  };
+  const load = fleetList(view, {
+    route: 'conductores', st, chips: DRV_CHIPS, chipKey: 'status', render,
+    fetchPage: (s) => api.get(`/admin/fleet/drivers?${qs({ q: s.q, status: s.status, page: s.page, pageSize: s.pageSize })}`),
+    countsFor: (s) => Promise.all(DRV_CHIPS.map(([k]) => api.get(`/admin/fleet/drivers?${qs({ q: s.q, status: k, pageSize: 5 })}`).then((x) => x.total).catch(() => null))),
+  });
+  $('#new-driver', view)?.addEventListener('click', () => driverForm(null, (d) => go(`#/conductores/${d.id}`)));
+  load({ counts: true });
+}
+
+function driversTable(r, fs) {
+  if (!r.items.length) {
+    return fs.q ? emptyState('search', 'Sin resultados', `No encontramos conductores para “${fs.q}”${fs.status ? ' con este estado' : ''}.`)
+      : emptyState('steering', 'No hay conductores con este filtro', isAdmin() ? 'Usá “Nuevo conductor” para dar de alta uno.' : '');
+  }
+  const admin = isAdmin();
+  return `<div class="table-scroll"><table class="table fl-table"><thead><tr><th>Conductor</th><th>Teléfono</th><th>Cédula</th><th>Ciudad</th><th class="num">Vehículos</th><th class="num">Viajes</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${r.items.map((d) => { const nm = drvName(d); const miss = d.profile_missing ?? []; return `
+      <tr class="clickable" data-go="#/conductores/${d.id}">
+        <td class="fl-main"><div class="who"><span class="av-wrap">${photoAvatar(nm, d.avatar_key)}<i class="on-dot ${d.online ? 'on' : ''}" title="${d.online ? 'En línea' : 'Desconectado'}"></i></span><div class="grow"><b class="ellipsis">${esc(nm)}</b><small class="who-sub">${d.email ? `<span class="ellipsis">${esc(d.email)}</span>` : ''}${miss.length ? `<span class="badge warning plain sm-badge" title="Falta: ${esc(miss.join(', '))}">${ic('alert', 12)} Datos incompletos</span>` : ''}${!d.email && !miss.length ? '<span class="muted">Perfil completo</span>' : ''}</small></div></div></td>
+        <td data-l="Teléfono" class="mono small">${esc(d.phone)}</td>
+        <td data-l="Cédula" class="mono small">${d.document_number ? esc(d.document_number) : '<span class="muted">—</span>'}</td>
+        <td data-l="Ciudad" class="small">${d.city ? esc(d.city) : '<span class="muted">—</span>'}</td>
+        <td data-l="Vehículos" class="num">${d.vehicles ? `<span class="count-pill">${ic('car', 13)} ${n(d.vehicles)}</span>` : '<span class="muted small">Sin vehículo</span>'}</td>
+        <td data-l="Viajes" class="num">${n(d.completed_trips)}</td>
+        <td data-l="Estado"><div class="st-cell">${st(d.status)}<span class="online-ind ${d.online ? '' : 'off'}"><i></i>${d.online ? 'En línea' : 'Desconectado'}</span></div></td>
+        <td class="act">${rowBtn('data-go-btn', d.id, 'eye', 'Ver ficha')}${admin ? rowBtn('data-d-edit', d.id, 'edit', 'Editar') + rowBtn('data-d-del', d.id, 'trash', 'Eliminar', 'ghost danger-ic') : ''}</td>
+      </tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+
+function driverForm(d, onDone) {
+  const edit = !!d;
+  const v = (k) => esc(d?.[k] ?? '');
+  const now = new Date();
+  const maxBirth = new Date(now.getFullYear() - 18, now.getMonth(), now.getDate()).toISOString().slice(0, 10);
+  formModal({
+    title: edit ? `Editar a ${drvName(d)}` : 'Nuevo conductor',
+    sub: edit ? 'Los cambios quedan registrados en auditoría.' : 'Se crea la cuenta con rol conductor, en estado pendiente. Después cargá su foto, documentos y vehículo.',
+    icon: edit ? 'edit' : 'user-plus',
+    submit: edit ? `${ic('check', 16)} Guardar cambios` : `${ic('plus', 16)} Crear conductor`,
+    body: `
+      <div class="fm-section">Cuenta</div>
+      <div class="fm-grid">
+        <label class="field"><span>Teléfono (WhatsApp) *</span>${edit
+          ? `<input class="input mono" value="${v('phone')}" disabled title="El teléfono es el acceso del conductor y no se puede cambiar">`
+          : '<div class="input-group"><div class="addon">+595</div><input class="input" name="phone" inputmode="tel" placeholder="981 123 456" autocomplete="off" maxlength="16"></div>'}</label>
+        <label class="field"><span>Correo</span><input class="input" name="email" type="email" value="${v('email')}" placeholder="Opcional" maxlength="200" autocomplete="off"></label>
+      </div>
+      <div class="fm-section">Datos personales</div>
+      <div class="fm-grid">
+        <label class="field"><span>Nombre *</span><input class="input" name="firstName" value="${v('first_name')}" maxlength="100" autocomplete="off"></label>
+        <label class="field"><span>Apellido *</span><input class="input" name="lastName" value="${v('last_name')}" maxlength="100" autocomplete="off"></label>
+        <label class="field"><span>Cédula de identidad</span><input class="input mono" name="documentNumber" inputmode="numeric" value="${v('document_number')}" placeholder="Solo números" maxlength="12" autocomplete="off"></label>
+        <label class="field"><span>Fecha de nacimiento</span><input class="input" name="birthDate" type="date" value="${v('birth_date')}" max="${maxBirth}" min="1920-01-01"></label>
+        <label class="field span-2"><span>Dirección</span><input class="input" name="address" value="${v('address')}" maxlength="200" placeholder="Calle, número y barrio" autocomplete="off"></label>
+        <label class="field"><span>Ciudad</span><input class="input" name="city" value="${v('city')}" maxlength="100" placeholder="Asunción" list="py-cities" autocomplete="off"></label>
+      </div>
+      <div class="fm-section">Contacto de emergencia</div>
+      <div class="fm-grid">
+        <label class="field"><span>Nombre</span><input class="input" name="emergencyName" value="${v('emergency_name')}" maxlength="120" autocomplete="off"></label>
+        <label class="field"><span>Teléfono</span><input class="input mono" name="emergencyPhone" inputmode="tel" value="${v('emergency_phone')}" placeholder="+595 981 000 000" maxlength="20" autocomplete="off"></label>
+      </div>
+      ${edit ? '<p class="fm-hint">Los campos vacíos no se modifican.</p>' : ''}
+      <datalist id="py-cities">${PY_CITIES.map((c) => `<option value="${c}">`).join('')}</datalist>`,
+    onSubmit: async ({ val, invalid }) => {
+      let phone;
+      if (!edit) {
+        const digits = val('phone').replace(/\D/g, '').replace(/^595/, '').replace(/^0/, '');
+        if (digits.length < 8 || digits.length > 10) return invalid('phone', 'Ingresá un número válido (ej.: 981 123 456).');
+        phone = `+595${digits}`;
+      }
+      const fn = val('firstName'); const ln = val('lastName');
+      if (!fn) return invalid('firstName', 'Ingresá el nombre.');
+      if (!ln && (!edit || d.last_name)) return invalid('lastName', 'Ingresá el apellido.');
+      const email = val('email').toLowerCase();
+      if (email && !EMAIL_RE.test(email)) return invalid('email', 'Correo inválido.');
+      const doc = val('documentNumber').replace(/[.\s-]/g, '');
+      if (doc && !/^\d{5,10}$/.test(doc)) return invalid('documentNumber', 'Solo números, de 5 a 10 dígitos.');
+      const birth = val('birthDate');
+      if (birth) { const a = ageOf(birth); if (a == null || a < 18) return invalid('birthDate', 'Debe ser mayor de edad.'); if (a > 100) return invalid('birthDate', 'Revisá la fecha.'); }
+      const addr = val('address'); if (addr && addr.length < 3) return invalid('address', 'Muy corta.');
+      const city = val('city'); if (city && city.length < 2) return invalid('city', 'Muy corta.');
+      const en = val('emergencyName'); if (en && en.length < 2) return invalid('emergencyName', 'Muy corto.');
+      let ep = val('emergencyPhone').replace(/[\s\-().]/g, '');
+      if (ep) {
+        if (/^0\d{8,10}$/.test(ep)) ep = `+595${ep.slice(1)}`;
+        if (!/^\+?\d{8,15}$/.test(ep)) return invalid('emergencyPhone', 'Teléfono inválido.');
+      }
+      const fields = { firstName: fn, lastName: ln, email, documentNumber: doc, birthDate: birth, address: addr, city, emergencyName: en, emergencyPhone: ep };
+      const orig = { firstName: d?.first_name, lastName: d?.last_name, email: d?.email, documentNumber: d?.document_number, birthDate: d?.birth_date, address: d?.address, city: d?.city, emergencyName: d?.emergency_name, emergencyPhone: d?.emergency_phone };
+      const body = {};
+      for (const [k, x] of Object.entries(fields)) if (x && (!edit || x !== (orig[k] ?? ''))) body[k] = x;
+      if (edit && !Object.keys(body).length) { toast('No hay cambios para guardar'); return undefined; }
+      const r = edit ? await patch(`/admin/fleet/drivers/${d.id}`, body) : await api.post('/admin/fleet/drivers', { phone, ...body });
+      toast(edit ? 'Datos del conductor actualizados' : `${drvName(r)} fue dado de alta`, 'success');
+      if (!edit) refreshCounters();
+      onDone?.(r);
+      return undefined;
+    },
+  });
+}
+
+async function deleteDriver(d) {
+  const nm = drvName(d);
+  const ok = await confirmDialog({
+    title: `¿Eliminar a ${nm}?`,
+    message: `<b>Sin viajes, reservas ni retiros:</b> se elimina por completo, junto con sus vehículos, documentos y fotos.<br><br><b>Con historial:</b> se da de baja — queda suspendido, pierde el rol conductor y sus vehículos quedan deshabilitados — para conservar viajes y contabilidad.`,
+    confirm: 'Eliminar conductor', tone: 'danger', icon: 'trash',
+  });
+  if (!ok) return false;
+  try {
+    const r = await api.del(`/admin/fleet/drivers/${d.id}`);
+    toast(r?.result === 'deactivated' ? `${nm} tenía historial: quedó dado de baja (suspendido)` : `${nm} fue eliminado`, 'success');
+    refreshCounters();
+    return r || true;
+  } catch (e) { toast(errMsg(e), 'danger'); return false; }
+}
+
+async function viewDriverDetail(view, id) {
+  view.innerHTML = `<div class="skeleton" style="height:18px;width:120px;margin:6px 0 14px"></div>${skeletonCard(110)}<div class="grid g-3-2 mt">${skeletonCard(420)}${skeletonCard(420)}</div>`;
+  let d;
+  try { d = await api.get(`/admin/fleet/drivers/${encodeURIComponent(id)}`); }
+  catch (e) {
+    if (currentRoute !== 'conductores' || S.param !== id) return;
+    view.innerHTML = `<a class="back-link" href="#/conductores">${ic('arrow-left', 16)} Conductores</a><div class="card">${emptyState('alert', e.status === 404 || e.status === 400 ? 'Conductor no encontrado' : 'No pudimos abrir el conductor', errMsg(e), 'tile-red')}</div>`;
+    return;
+  }
+  if (currentRoute !== 'conductores' || S.param !== id) return;
+  renderDriverDetail(view, d);
+}
+
+const kvItem = (label, value, cls = '') => `<div><span>${label}</span><b class="${cls}">${value ? esc(value) : '<em class="kv-empty">Sin cargar</em>'}</b></div>`;
+function reviewBtns(d) {
+  if (d.status === 'pending') return `<button class="btn sm success" data-review="approve">${ic('check', 15)} Aprobar</button><button class="btn sm danger-soft" data-review="reject">${ic('x', 15)} Rechazar</button>`;
+  if (d.status === 'approved') return `<button class="btn sm danger-soft" data-review="suspend">${ic('ban', 15)} Suspender</button>`;
+  return `<button class="btn sm soft" data-review="approve">${ic('undo', 15)} Reactivar</button>`;
+}
+const vehRow = (v, admin) => `
+  <div class="fd-item">
+    ${catIcon(v.category, 18)}
+    <a class="grow fd-item-main" href="#/vehiculos/${v.id}"><b class="ellipsis">${esc(v.make)} ${esc(v.model)} <span class="muted">${esc(v.model_year ?? '')}</span></b>
+      <small>${plate(v.plate_number)}<span>${v.color ? `${esc(v.color)} · ` : ''}${v.seats ?? '—'} asientos · ${n(v.photos)} foto${v.photos === 1 ? '' : 's'}${v.price_per_km ? ` · ${gs(v.price_per_km)}/km` : ''}</span></small></a>
+    ${vehBadge(v.status)}
+    <div class="fd-item-acts"><a class="btn sm icon ghost" href="#/verificacion/${v.id}" title="Expediente" aria-label="Expediente">${ic('idcard', 15)}</a>${admin ? rowBtn('data-veh-edit', v.id, 'edit', 'Editar') + rowBtn('data-veh-del', v.id, 'trash', 'Eliminar', 'ghost danger-ic') : ''}</div>
+  </div>`;
+const docRow = (doc, veh, admin) => `
+  <div class="doc ${doc.review_status}">
+    <div class="doc-thumb">${ic(doc.vehicle_id ? 'file' : 'idcard', 20)}</div>
+    <div class="grow" style="min-width:0"><b>${esc(docLabel(doc.document_type))}</b>
+      <small>${veh ? `${esc(veh.make)} ${esc(veh.model)} · ${esc(veh.plate_number)} · ` : ''}${expiryText(doc.expires_at)}</small>
+      <div class="doc-st">${docBadge(doc)}</div></div>
+    <div class="acts">${rowBtn('data-fdoc-view', doc.id, 'eye', 'Ver documento')}${admin && doc.review_status === 'pending' ? rowBtn('data-fdoc-obs', doc.id, 'alert', 'Observar', 'warn-soft') : ''}${admin && doc.review_status !== 'approved' ? rowBtn('data-fdoc-ok', doc.id, 'check', 'Aprobar', 'success') : ''}</div>
+  </div>`;
+
+function renderDriverDetail(view, d) {
+  const nm = drvName(d); const admin = isAdmin();
+  document.title = `${nm} · Conductores`;
+  const vehById = new Map(d.vehicles.map((v) => [v.id, v]));
+  const miss = d.profile_missing ?? [];
+  view.innerHTML = `
+    <a class="back-link" href="#/conductores">${ic('arrow-left', 16)} Conductores</a>
+    <div class="card fd-head">
+      <div class="fd-avatar">${photoAvatar(nm, d.avatar_key, 'xl')}${admin ? `<label class="fd-cam" title="${d.avatar_key ? 'Cambiar foto' : 'Subir foto'}" aria-label="${d.avatar_key ? 'Cambiar foto' : 'Subir foto'}"><input type="file" accept="image/png,image/jpeg,image/webp" hidden id="fd-photo">${ic('camera', 15)}</label>` : ''}<span class="fd-busy"><span class="spinner"></span></span></div>
+      <div class="fd-main">
+        <div class="fd-title"><h2>${esc(nm)}</h2>${st(d.status)}${d.user_status && d.user_status !== 'active' ? `<span class="badge danger plain">Cuenta ${esc((STATUS_ES[d.user_status] ?? d.user_status).toLowerCase())}</span>` : ''}</div>
+        <div class="dh-meta"><span>${ic('phone', 13)} <span class="mono">${esc(d.phone)}</span></span>${d.email ? `<span>${ic('mail', 13)} ${esc(d.email)}</span>` : ''}${d.city ? `<span>${ic('pin', 13)} ${esc(d.city)}</span>` : ''}<span>${ic('calendar', 13)} Alta ${date(d.created_at)}</span></div>
+      </div>
+      ${admin ? `<div class="fd-acts">${reviewBtns(d)}<button class="btn sm ghost" id="fd-edit">${ic('edit', 15)} Editar</button><button class="btn sm icon danger-soft" id="fd-del" title="Eliminar conductor" aria-label="Eliminar conductor">${ic('trash', 15)}</button></div>` : ''}
+    </div>
+    ${miss.length ? `<div class="notice warn mt">${ic('alert', 18)}<div><b>Datos incompletos</b><p>Falta: ${esc(miss.join(', '))}. Sin estos datos no se puede aprobar al conductor.</p></div></div>` : ''}
+    <div id="fd-review-err"></div>
+    <div class="grid g-3-2 mt">
+      <div class="stack" style="--gap:18px">
+        <div class="card"><div class="card-head"><div><h3>Datos personales</h3><div class="sub">Identidad, domicilio y contacto de emergencia</div></div>${admin ? `<div class="actions"><button class="btn sm soft" data-edit-profile>${ic('edit', 15)} Editar</button></div>` : ''}</div>
+          <div class="card-body"><div class="dt-grid fd-kv">
+            ${kvItem('Nombre', d.first_name)}${kvItem('Apellido', d.last_name)}
+            ${kvItem('Cédula', d.document_number, 'mono')}${kvItem('Nacimiento', d.birth_date ? `${fmtDay(d.birth_date)} · ${ageOf(d.birth_date)} años` : '')}
+            ${kvItem('Dirección', d.address)}${kvItem('Ciudad', d.city)}
+            ${kvItem('Contacto de emergencia', d.emergency_name)}${kvItem('Teléfono de emergencia', d.emergency_phone, 'mono')}
+            ${kvItem('Correo', d.email)}${kvItem('Teléfono', d.phone, 'mono')}
+          </div></div></div>
+        <div class="card"><div class="card-head"><div><h3>Vehículos</h3><div class="sub">${d.vehicles.length ? `${d.vehicles.length} registrado${d.vehicles.length === 1 ? '' : 's'} · cada uno se aprueba en su expediente` : 'Todavía no tiene vehículos'}</div></div>${admin ? `<div class="actions"><button class="btn sm primary" id="fd-add-veh">${ic('plus', 15)} Agregar</button></div>` : ''}</div>
+          <div class="card-body">${d.vehicles.length ? `<div class="fd-list">${d.vehicles.map((v) => vehRow(v, admin)).join('')}</div>` : emptyState('car', 'Sin vehículos', 'Agregá el vehículo con el que va a trabajar.')}</div></div>
+      </div>
+      <div class="stack" style="--gap:18px">
+        <div class="card"><div class="card-head"><div><h3>Documentos</h3><div class="sub">${d.documents.length ? `${d.documents.length} cargado${d.documents.length === 1 ? '' : 's'} · ${d.documents.filter((x) => x.review_status === 'pending').length} por revisar` : 'Sin documentos cargados'}</div></div>${admin ? `<div class="actions"><button class="btn sm soft" id="fd-add-doc">${ic('upload', 15)} Subir</button></div>` : ''}</div>
+          <div class="card-body">${d.documents.length ? `<div class="fd-docs">${d.documents.map((doc) => docRow(doc, vehById.get(doc.vehicle_id), admin)).join('')}</div>` : emptyState('file', 'Sin documentos', 'Cédula y licencia del conductor; cédula verde, habilitación y seguro de cada vehículo.')}</div></div>
+        <div class="card"><div class="card-head"><div><h3>Actividad</h3><div class="sub">Desempeño en la plataforma</div></div></div>
+          <div class="card-body"><div class="dt-grid">
+            <div><span>Viajes completados</span><b>${n(d.stats?.completed_trips)}</b></div>
+            <div><span>Cancelados</span><b>${n(d.stats?.cancelled_trips)}</b></div>
+            <div><span>Calificación</span><b>${d.rating != null ? `<span class="rating">${icon('star', 13)} ${Number(d.rating).toFixed(2)}</span>` : '—'}</b></div>
+            <div><span>Aprobado</span><b>${d.approved_at ? date(d.approved_at) : '—'}</b></div>
+          </div></div></div>
+      </div>
+    </div>`;
+  bindDriverDetail(view, d);
+}
+
+/** Ver, aprobar y observar documentos (mismo endpoint de revisión que el expediente). */
+function bindDocActions(root, docs, ownerName, reload) {
+  const byId = new Map(docs.map((x) => [x.id, x]));
+  $$('[data-fdoc-view]', root).forEach((b) => { b.onclick = () => { const doc = byId.get(b.dataset.fdocView); openFile(doc.object_key, { title: docLabel(doc.document_type), sub: ownerName }); }; });
+  $$('[data-fdoc-ok]', root).forEach((b) => { b.onclick = async () => {
+    const doc = byId.get(b.dataset.fdocOk); b.disabled = true;
+    if (await act(() => api.post(`/admin/documents/${doc.id}/review`, { status: 'approved' }), `${docLabel(doc.document_type)}: documento aprobado`)) { refreshCounters(); reload(); } else b.disabled = false;
+  }; });
+  $$('[data-fdoc-obs]', root).forEach((b) => { b.onclick = async () => {
+    const doc = byId.get(b.dataset.fdocObs);
+    const ok = await confirmDialog({ title: `Observar: ${docLabel(doc.document_type)}`, message: `<b>${esc(ownerName)}</b> recibirá el motivo y deberá volver a cargar el documento.`, confirm: 'Observar documento', tone: 'danger', icon: 'alert', reason: true, reasonLabel: 'Motivo (ej.: la foto está borrosa, el documento venció)', reasonRequired: true });
+    if (!ok) return;
+    if (await act(() => api.post(`/admin/documents/${doc.id}/review`, { status: 'rejected', reason: ok.reason }), 'Documento observado: se notificó al conductor')) { refreshCounters(); reload(); }
+  }; });
+}
+
+function bindDriverDetail(view, d) {
+  const nm = drvName(d);
+  const reload = () => { if (currentRoute === 'conductores' && S.param === d.id) viewDriverDetail(view, d.id); };
+  loadAvatars(view);
+  $$('[data-review]', view).forEach((b) => { b.onclick = async () => {
+    const box = $('#fd-review-err', view); box.innerHTML = '';
+    const ok = await reviewDriver(d.id, nm, b.dataset.review, { onError: (m) => {
+      box.innerHTML = `<div class="notice bad mt">${ic('alert', 18)}<div><b>No se pudo ${b.dataset.review === 'approve' ? 'aprobar' : 'completar la revisión'}</b><p>${esc(m)}</p></div></div>`;
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } });
+    if (ok) reload();
+  }; });
+  $('#fd-edit', view)?.addEventListener('click', () => driverForm(d, reload));
+  $('[data-edit-profile]', view)?.addEventListener('click', () => driverForm(d, reload));
+  $('#fd-del', view)?.addEventListener('click', async () => { if (await deleteDriver(d)) go('#/conductores'); });
+  const ph = $('#fd-photo', view);
+  if (ph) ph.onchange = async () => {
+    const f = ph.files[0]; ph.value = '';
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast('Elegí una imagen JPG, PNG o WebP', 'danger'); return; }
+    if (f.size > 6 * 1024 * 1024) { toast('La imagen supera 6 MB', 'danger'); return; }
+    const wrap = $('.fd-avatar', view); wrap.classList.add('busy');
+    try {
+      const fd = new FormData(); fd.append('file', f);
+      await api.upload(`/admin/fleet/drivers/${d.id}/avatar`, fd);
+      toast('Foto de perfil actualizada', 'success'); reload();
+    } catch (e) { toast(errMsg(e), 'danger'); wrap.classList.remove('busy'); }
+  };
+  $('#fd-add-veh', view)?.addEventListener('click', () => vehicleForm({ driver: d, onDone: reload }));
+  $$('[data-veh-edit]', view).forEach((b) => { b.onclick = () => editVehicle(b.dataset.vehEdit, reload); });
+  $$('[data-veh-del]', view).forEach((b) => { b.onclick = async () => { if (await deleteVehicle(d.vehicles.find((x) => x.id === b.dataset.vehDel))) reload(); }; });
+  $('#fd-add-doc', view)?.addEventListener('click', () => documentForm(d, { onDone: reload }));
+  bindDocActions(view, d.documents, nm, reload);
+}
+
+/** Documento personal (cédula, licencia) o de un vehículo (cédula verde, habilitación, seguro). */
+function documentForm(d, { vehicleId = '', onDone } = {}) {
+  const vehs = d.vehicles || [];
+  const types = vehicleId ? VEHICLE_DOCS : [...PERSONAL_DOCS, ...(vehs.length ? VEHICLE_DOCS : [])];
+  let getFile = () => null;
+  formModal({
+    title: 'Subir documento', icon: 'upload', wide: false, submit: `${ic('upload', 16)} Subir documento`,
+    sub: `A nombre de <b>${esc(drvName(d))}</b>. Queda pendiente de revisión.${!vehicleId && !vehs.length ? ' Los documentos del vehículo se habilitan al agregar uno.' : ''}`,
+    body: `<div class="stack" style="--gap:12px">
+      <label class="field"><span>Tipo de documento</span><select class="input" name="documentType">${types.map((t) => `<option value="${t}">${esc(docLabel(t))}</option>`).join('')}</select></label>
+      <label class="field" id="doc-veh-f" hidden><span>Vehículo</span><select class="input" name="vehicleId">${vehs.map((v) => `<option value="${v.id}" ${v.id === vehicleId ? 'selected' : ''}>${esc(v.make)} ${esc(v.model)} · ${esc(v.plate_number)}</option>`).join('')}</select></label>
+      <label class="field"><span>Vencimiento</span><input class="input" type="date" name="expiresAt" min="${todayIso()}"></label>
+      ${dropzone('doc-drop', { accept: 'image/png,image/jpeg,image/webp,application/pdf', hint: 'Foto o PDF · máx. 6 MB' })}
+    </div>`,
+    onOpen: ({ $m, el }) => {
+      getFile = bindDropzone(el, 'doc-drop', (msg) => toast(msg, 'danger'));
+      const sel = $m('[name=documentType]');
+      const sync = () => { $m('#doc-veh-f').hidden = !VEHICLE_DOCS.includes(sel.value) || !!vehicleId && vehs.length <= 1; };
+      sel.onchange = sync; sync();
+      setTimeout(() => sel.focus(), 60);
+    },
+    onSubmit: async ({ val, invalid }) => {
+      const type = val('documentType'); const isVeh = VEHICLE_DOCS.includes(type);
+      const vid = isVeh ? (val('vehicleId') || vehicleId) : '';
+      if (isVeh && !vid) return invalid('vehicleId', 'Elegí el vehículo.');
+      const file = getFile();
+      if (!file) return invalid('doc-drop', 'Elegí el archivo del documento.');
+      if (!/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(file.type)) return invalid('doc-drop', 'Solo imágenes JPG, PNG, WebP o PDF.');
+      const exp = val('expiresAt');
+      if (exp && exp < todayIso()) return invalid('expiresAt', 'La fecha ya pasó.');
+      const fd = new FormData(); fd.append('file', file);
+      await api.upload(`/admin/fleet/drivers/${d.id}/documents?${qs({ documentType: type, expiresAt: exp, vehicleId: vid })}`, fd);
+      toast(`${docLabel(type)} cargado: queda por revisar`, 'success');
+      refreshCounters(); onDone?.();
+      return undefined;
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Vehículos: lista paginada, ficha con fotos y documentos, alta, edición y baja
+// ---------------------------------------------------------------------------
 const VEH_STATUSES = [['pending', 'En revisión'], ['observed', 'Observados'], ['approved', 'Aprobados'], ['suspended', 'Suspendidos'], ['inactive', 'Deshabilitados'], ['rejected', 'Rechazados']];
 const VEH_ES = { pending: 'En revisión', observed: 'Observado', approved: 'Aprobado', suspended: 'Suspendido', inactive: 'Deshabilitado', rejected: 'Rechazado' };
 const VEH_TONE = { pending: 'warning', observed: 'warning', approved: 'success', suspended: 'danger', inactive: '', rejected: 'danger' };
 const vehBadge = (s) => `<span class="badge ${VEH_TONE[s] ?? ''}">${esc(VEH_ES[s] ?? s)}</span>`;
 const OWNERSHIP_ES = { titular: 'Titular', autorizado: 'Autorizado por el titular', propio: 'Propio', tercero: 'De un tercero' };
+const VEH_CAT_CHIPS = [['', 'Todos'], ['auto', 'Autos'], ['moto', 'Motos'], ['camioneta', 'Camionetas']];
+const SEATS_DEFAULT = { auto: 4, moto: 1, camioneta: 4 };
+const PHOTO_ANGLES = ['frente', 'atras', 'lateral_izq', 'lateral_der', 'interior', 'matricula', 'otra'];
 
 async function viewVehicles(view) {
-  view.innerHTML = tableSkeleton();
-  let list;
-  try { [list, S.drivers] = await Promise.all([api.get('/admin/vehicles?limit=500'), api.get('/admin/drivers?limit=500')]); } catch (e) { view.innerHTML = emptyState('alert', 'No pudimos cargar los vehículos', errMsg(e), 'tile-red'); return; }
-  if (currentRoute !== 'vehiculos') return;
-  const drv = new Map(S.drivers.map((d) => [d.id, d]));
-  const rows = list.filter((v) => !vehFilter || v.status === vehFilter || v.category === vehFilter);
-  const chips = [['', 'Todos', list.length], ['auto', 'Autos', list.filter((v) => v.category === 'auto').length], ['moto', 'Motos', list.filter((v) => v.category === 'moto').length],
-    ...VEH_STATUSES.map(([k, l]) => [k, l, list.filter((v) => v.status === k).length]).filter(([k, , c]) => c || k === 'pending')];
+  if (S.param) return viewVehicleDetail(view, S.param);
+  const st = FLEET.vehicles;
   view.innerHTML = `
-    <div class="toolbar"><div class="chips">${chips.map(([k, l, cnt]) => `<button class="chip ${vehFilter === k ? 'on' : ''}" data-f="${k}">${l} <span class="n">${cnt}</span></button>`).join('')}</div><span class="spacer"></span><span class="meta">${n(rows.length)} vehículos</span></div>
-    <div class="card table-card"><div class="table-scroll"><table class="table"><thead><tr><th>Vehículo</th><th>Patente</th><th>Conductor</th><th>Titularidad</th><th>Documentos</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${rows.map((v) => { const d = drv.get(v.driver_id); const nm = d ? [d.first_name, d.last_name].filter(Boolean).join(' ') : '—'; return `
-      <tr class="clickable" data-go="#/verificacion/${v.id}" data-s="${esc(`${v.make} ${v.model} ${v.plate_number} ${nm} ${v.color} ${v.category} ${VEH_ES[v.status] ?? v.status}`)}">
-        <td><span class="veh">${catIcon(v.category, 17)}<span><b style="display:block;font-weight:600">${esc(v.make)} ${esc(v.model)}</b><small class="muted">${CAT[v.category]?.one ?? v.category} · ${esc(v.model_year ?? '')} · ${esc(v.color ?? '')}</small></span></span></td>
-        <td>${plate(v.plate_number)}</td>
-        <td>${who(nm, d?.phone)}</td>
-        <td class="small"><div>${esc(OWNERSHIP_ES[v.ownership] ?? v.ownership ?? '—')}</div>${v.owner_name ? `<span class="xs muted">${esc(v.owner_name)}</span>` : ''}</td>
-        <td>${v.pending_documents ? `<span class="badge warning">${v.pending_documents} por revisar</span>` : '<span class="badge success plain">Al día</span>'}</td>
-        <td>${vehBadge(v.status)}</td>
-        <td class="act"><a class="btn sm soft" href="#/verificacion/${v.id}">${ic('idcard', 15)} Expediente</a></td>
-      </tr>`; }).join('') || `<tr><td colspan="7">${emptyState('car', 'No hay vehículos con este filtro')}</td></tr>`}
-    ${searchEmpty(7)}</tbody></table></div></div>`;
-  $$('[data-f]', view).forEach((b) => { b.onclick = () => { vehFilter = b.dataset.f; viewVehicles(view); }; });
-  bindRowLinks(view);
-  applySearch();
+    <div class="toolbar fl-toolbar">
+      ${searchBox(st.q, 'Buscar por patente, marca, modelo, color o conductor…')}
+      <select class="input fl-select" id="fl-status" aria-label="Estado del vehículo"><option value="">Todos los estados</option>${VEH_STATUSES.map(([k, l]) => `<option value="${k}" ${st.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span class="spacer"></span>
+      ${isAdmin() ? `<button class="btn primary" id="new-veh">${ic('plus', 17)} <span>Nuevo vehículo</span></button>` : ''}
+    </div>
+    <div class="toolbar"><div class="chips" id="fl-chips"></div></div>
+    <div class="card table-card fl-card" id="fl-card">${skeletonRows(7)}</div>`;
+  const render = (r) => vehiclesTable(r, st);
+  render.after = (r, card, reload) => {
+    const byId = new Map(r.items.map((v) => [v.id, v]));
+    $$('[data-v-edit]', card).forEach((b) => { b.onclick = () => editVehicle(b.dataset.vEdit, reload); });
+    $$('[data-v-del]', card).forEach((b) => { b.onclick = async () => { if (await deleteVehicle(byId.get(b.dataset.vDel))) reload(); }; });
+  };
+  const load = fleetList(view, {
+    route: 'vehiculos', st, chips: VEH_CAT_CHIPS, chipKey: 'category', render,
+    fetchPage: (s) => api.get(`/admin/fleet/vehicles?${qs({ q: s.q, status: s.status, category: s.category, page: s.page, pageSize: s.pageSize })}`),
+    countsFor: (s) => Promise.all(VEH_CAT_CHIPS.map(([k]) => api.get(`/admin/fleet/vehicles?${qs({ q: s.q, status: s.status, category: k, pageSize: 5 })}`).then((x) => x.total).catch(() => null))),
+  });
+  $('#fl-status', view).onchange = (e) => { st.status = e.target.value; st.page = 1; load({ counts: true }); };
+  $('#new-veh', view)?.addEventListener('click', () => vehicleForm({ onDone: (v) => go(`#/vehiculos/${v.id}`) }));
+  load({ counts: true });
 }
-function bindRowLinks(root) {
-  $$('tr[data-go]', root).forEach((tr) => { tr.onclick = (e) => { if (!e.target.closest('a,button')) location.hash = tr.dataset.go; }; });
+
+function vehiclesTable(r, fs) {
+  if (!r.items.length) {
+    return fs.q ? emptyState('search', 'Sin resultados', `No encontramos vehículos para “${fs.q}”.`)
+      : emptyState('car', 'No hay vehículos con este filtro', isAdmin() ? 'Usá “Nuevo vehículo” para registrar uno.' : '');
+  }
+  const admin = isAdmin();
+  return `<div class="table-scroll"><table class="table fl-table"><thead><tr><th>Vehículo</th><th>Patente</th><th>Conductor</th><th>Expediente</th><th class="num">Viajes</th><th>Estado</th><th></th></tr></thead><tbody>
+    ${r.items.map((v) => { const dn = drvName(v); return `
+      <tr class="clickable" data-go="#/vehiculos/${v.id}">
+        <td class="fl-main"><span class="veh">${catIcon(v.category, 17)}<span class="grow" style="min-width:0"><b class="ellipsis" style="display:block;font-weight:600">${esc(v.make)} ${esc(v.model)}</b><small class="muted">${CAT[v.category]?.one ?? esc(v.category)} · ${esc(v.model_year ?? '')}${v.color ? ` · ${esc(v.color)}` : ''}${v.air_conditioning ? ' · A/A' : ''}</small></span></span></td>
+        <td data-l="Patente"><div class="plate-cell">${plate(v.plate_number)}${v.ownership ? `<small class="xs muted" title="${esc(v.owner_name ?? '')}">${esc(OWNERSHIP_ES[v.ownership] ?? v.ownership)}</small>` : ''}</div></td>
+        <td data-l="Conductor"><a class="who who-link" href="#/conductores/${v.driver_id}">${avatar(dn, 'sm')}<div class="grow"><b class="ellipsis">${esc(dn)}</b><small class="mono">${esc(v.phone ?? '')}</small></div></a></td>
+        <td data-l="Expediente"><span class="count-pill" title="Fotos">${ic('camera', 13)} ${n(v.photos)}</span> <span class="count-pill" title="Documentos">${ic('file', 13)} ${n(v.documents)}</span></td>
+        <td data-l="Viajes" class="num">${n(v.completed_trips)}</td>
+        <td data-l="Estado">${vehBadge(v.status)}</td>
+        <td class="act">${rowBtn('data-go-btn', v.id, 'eye', 'Ver ficha')}<a class="btn sm icon ghost" href="#/verificacion/${v.id}" title="Expediente" aria-label="Expediente">${ic('idcard', 15)}</a>${admin ? rowBtn('data-v-edit', v.id, 'edit', 'Editar') + rowBtn('data-v-del', v.id, 'trash', 'Eliminar', 'ghost danger-ic') : ''}</td>
+      </tr>`; }).join('')}
+  </tbody></table></div>`;
+}
+
+async function editVehicle(id, onDone) {
+  try { const v = await api.get(`/admin/fleet/vehicles/${id}`); vehicleForm({ vehicle: v, onDone }); }
+  catch (e) { toast(errMsg(e), 'danger'); }
+}
+
+function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
+  const edit = !!v;
+  const f = (k) => esc(v?.[k] ?? '');
+  const maxYear = new Date().getFullYear() + 1;
+  let pickT = null; let pickSeq = 0; let seatsTouched = edit;
+  formModal({
+    title: edit ? `Editar ${v.make} ${v.model}` : 'Nuevo vehículo',
+    sub: edit ? `${esc(v.plate_number)} · ${esc(drvName(v))}` : driver ? `Para <b>${esc(drvName(driver))}</b>. Queda en revisión hasta aprobar su expediente.` : 'Elegí el conductor y completá los datos. Queda en revisión hasta aprobar su expediente.',
+    icon: edit ? 'edit' : 'car',
+    submit: edit ? `${ic('check', 16)} Guardar cambios` : `${ic('plus', 16)} Crear vehículo`,
+    body: `
+      ${!edit && !driver ? `<div class="fm-section">Conductor</div>
+        <div class="field" id="vf-driver-f"><span>Conductor *</span><input type="hidden" name="driverId" id="driverId">
+          <div class="picker" id="vf-picker">
+            <label class="fl-search">${ic('search', 17)}<input id="vf-dq" type="search" placeholder="Buscar por nombre, teléfono o cédula…" autocomplete="off" spellcheck="false"></label>
+            <div class="picker-list" id="vf-dlist"><div class="picker-empty"><span class="spinner"></span></div></div>
+          </div>
+          <div class="picker-sel" id="vf-sel" hidden></div></div>` : ''}
+      <div class="fm-section">Vehículo</div>
+      ${edit ? '' : `<div class="field"><span>Categoría *</span><div class="segmented cat-seg" id="vf-cat">${Object.entries(CAT).map(([k, c]) => `<button type="button" data-cat="${k}" class="${k === 'auto' ? 'on' : ''}">${ic(c.icon, 16)} ${c.one}</button>`).join('')}</div><input type="hidden" name="category" id="category" value="auto"></div>`}
+      <div class="fm-grid">
+        <label class="field"><span>Marca *</span><input class="input" name="make" value="${f('make')}" maxlength="80" placeholder="Toyota" list="veh-makes" autocomplete="off"></label>
+        <label class="field"><span>Modelo *</span><input class="input" name="model" value="${f('model')}" maxlength="80" placeholder="Vitz" autocomplete="off"></label>
+        <label class="field"><span>Año *</span><input class="input" name="modelYear" type="number" inputmode="numeric" min="1980" max="${maxYear}" value="${f('model_year')}" placeholder="2018"></label>
+        <label class="field"><span>Matrícula *</span><input class="input mono upper" name="plateNumber" value="${f('plate_number')}" maxlength="30" placeholder="ABC 123" autocomplete="off"></label>
+        <label class="field"><span>Color</span><input class="input" name="color" value="${f('color')}" maxlength="40" placeholder="Blanco" autocomplete="off"></label>
+        <label class="field"><span>Asientos *</span><input class="input" name="seats" type="number" inputmode="numeric" min="1" max="60" value="${v?.seats ?? 4}"></label>
+        <label class="field"><span>Titularidad</span><select class="input" name="ownership"><option value="">Sin indicar</option><option value="titular" ${v?.ownership === 'titular' ? 'selected' : ''}>Titular (a nombre del conductor)</option><option value="autorizado" ${v?.ownership === 'autorizado' ? 'selected' : ''}>Autorizado por el titular</option></select></label>
+        <label class="field"><span>Nombre del titular</span><input class="input" name="ownerName" value="${f('owner_name')}" maxlength="150" autocomplete="off"></label>
+        ${edit ? '' : `<label class="field"><span>Precio por km (opcional)</span><div class="unit-input"><span class="pre">₲</span><input type="number" name="pricePerKm" min="1" step="100" inputmode="numeric" placeholder="3.500"></div></label>`}
+        <div class="field fm-switch"><span>Aire acondicionado</span><div class="row" style="gap:10px"><button type="button" class="switch ${v?.air_conditioning ? 'on' : ''}" id="vf-ac" role="switch" aria-checked="${!!v?.air_conditioning}" aria-label="Aire acondicionado"></button><small class="muted" id="vf-ac-t">${v?.air_conditioning ? 'Sí' : 'No'}</small></div></div>
+      </div>
+      <datalist id="veh-makes">${VEH_MAKES.map((m) => `<option value="${m}">`).join('')}</datalist>`,
+    onOpen: ({ $m, el }) => {
+      const ac = $m('#vf-ac');
+      ac.onclick = () => { const on = !ac.classList.contains('on'); ac.classList.toggle('on', on); ac.setAttribute('aria-checked', String(on)); $m('#vf-ac-t').textContent = on ? 'Sí' : 'No'; };
+      $m('[name=seats]').addEventListener('input', () => { seatsTouched = true; });
+      $$('[data-cat]', el).forEach((b) => { b.onclick = () => {
+        $$('[data-cat]', el).forEach((x) => x.classList.toggle('on', x === b));
+        $m('#category').value = b.dataset.cat;
+        if (!seatsTouched) $m('[name=seats]').value = SEATS_DEFAULT[b.dataset.cat];
+      }; });
+      const list = $m('#vf-dlist');
+      if (list) {
+        const q = $m('#vf-dq'); const sel = $m('#vf-sel'); const picker = $m('#vf-picker');
+        const search = async () => {
+          const my = ++pickSeq;
+          try {
+            const r = await api.get(`/admin/fleet/drivers?${qs({ q: q.value.trim(), pageSize: 8 })}`);
+            if (my !== pickSeq) return;
+            list.innerHTML = r.items.length ? r.items.map((d) => `<button type="button" class="picker-item" data-pick="${d.id}">${photoAvatar(drvName(d), d.avatar_key, 'sm')}<span class="grow"><b class="ellipsis">${esc(drvName(d))}</b><small class="mono">${esc(d.phone)}${d.document_number ? ` · CI ${esc(d.document_number)}` : ''}</small></span>${st(d.status)}</button>`).join('')
+              + (r.total > r.items.length ? `<div class="picker-more">${n(r.total - r.items.length)} más · afiná la búsqueda</div>` : '')
+              : `<div class="picker-empty">Sin conductores para “${esc(q.value)}”</div>`;
+            loadAvatars(list);
+            $$('[data-pick]', list).forEach((b) => { b.onclick = () => {
+              const d = r.items.find((x) => x.id === b.dataset.pick);
+              $m('#driverId').value = d.id;
+              sel.innerHTML = `${photoAvatar(drvName(d), d.avatar_key, 'sm')}<span class="grow"><b>${esc(drvName(d))}</b><small class="mono">${esc(d.phone)}</small></span>${st(d.status)}<button type="button" class="btn sm ghost" id="vf-change">Cambiar</button>`;
+              loadAvatars(sel);
+              sel.hidden = false; picker.hidden = true;
+              $m('#vf-driver-f').classList.remove('bad'); $m('#vf-driver-f .f-err')?.remove();
+              $m('#vf-change').onclick = () => { $m('#driverId').value = ''; sel.hidden = true; picker.hidden = false; q.focus(); };
+              $m('[name=make]').focus();
+            }; });
+          } catch (e) { if (my === pickSeq) list.innerHTML = `<div class="picker-empty">${esc(errMsg(e))}</div>`; }
+        };
+        q.oninput = () => { clearTimeout(pickT); pickT = setTimeout(search, 250); };
+        q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(pickT); search(); } };
+        search();
+        setTimeout(() => q.focus(), 60);
+      } else setTimeout(() => $m('[name=make]').focus(), 60);
+    },
+    onSubmit: async ({ val, invalid }) => {
+      const driverId = driver?.id || (edit ? v.driver_id : val('driverId'));
+      if (!edit && !driverId) return invalid('driverId', 'Elegí el conductor.');
+      const make = val('make'); const model = val('model');
+      if (!make) return invalid('make', 'Ingresá la marca.');
+      if (!model) return invalid('model', 'Ingresá el modelo.');
+      const year = Number(val('modelYear'));
+      if (!Number.isInteger(year) || year < 1980 || year > maxYear) return invalid('modelYear', `Entre 1980 y ${maxYear}.`);
+      const plateNo = val('plateNumber').toUpperCase().replace(/\s+/g, '');
+      if (plateNo.length < 4 || !/^[A-Z0-9-]+$/.test(plateNo)) return invalid('plateNumber', 'Matrícula inválida (letras y números, mínimo 4).');
+      const seats = Number(val('seats'));
+      if (!Number.isInteger(seats) || seats < 1 || seats > 60) return invalid('seats', 'Entre 1 y 60.');
+      const ownership = val('ownership'); const ownerName = val('ownerName');
+      if (ownerName && ownerName.length < 2) return invalid('ownerName', 'Muy corto.');
+      if (ownership === 'autorizado' && !ownerName && !v?.owner_name) return invalid('ownerName', 'Indicá el nombre del titular.');
+      const color = val('color');
+      const airConditioning = $('#vf-ac').classList.contains('on');
+      if (edit) {
+        const next = { make, model, modelYear: year, plateNumber: plateNo, color, seats, airConditioning, ownership, ownerName };
+        const orig = { make: v.make, model: v.model, modelYear: v.model_year, plateNumber: v.plate_number, color: v.color ?? '', seats: v.seats, airConditioning: !!v.air_conditioning, ownership: v.ownership ?? '', ownerName: v.owner_name ?? '' };
+        const body = {};
+        for (const [k, x] of Object.entries(next)) if (x !== orig[k] && x !== '') body[k] = x;
+        if (!Object.keys(body).length) { toast('No hay cambios para guardar'); return undefined; }
+        const r = await patch(`/admin/fleet/vehicles/${v.id}`, body);
+        toast(`${r.make} ${r.model} actualizado`, 'success');
+        onDone?.(r);
+        return undefined;
+      }
+      const price = Number(val('pricePerKm'));
+      if (val('pricePerKm') && (!Number.isFinite(price) || price < 1)) return invalid('pricePerKm', 'Precio inválido.');
+      const r = await api.post(`/admin/fleet/drivers/${driverId}/vehicles`, {
+        category: val('category'), make, model, modelYear: year, plateNumber: plateNo, seats, airConditioning,
+        ...(color ? { color } : {}), ...(ownership ? { ownership } : {}), ...(ownerName ? { ownerName } : {}), ...(price ? { pricePerKm: price } : {}),
+      });
+      toast(`${make} ${model} (${plateNo}) registrado: queda en revisión`, 'success');
+      refreshCounters();
+      onDone?.(r);
+      return undefined;
+    },
+  });
+}
+
+async function deleteVehicle(v) {
+  if (!v) return false;
+  const label = `${v.make} ${v.model} (${v.plate_number})`;
+  const ok = await confirmDialog({
+    title: `¿Eliminar ${label}?`,
+    message: '<b>Sin viajes ni reservas:</b> se elimina junto con sus fotos, documentos e inspecciones.<br><br><b>Con historial:</b> queda deshabilitado (no recibe viajes) y se conserva su registro.',
+    confirm: 'Eliminar vehículo', tone: 'danger', icon: 'trash',
+  });
+  if (!ok) return false;
+  try {
+    const r = await api.del(`/admin/fleet/vehicles/${v.id}`);
+    toast(r?.result === 'deactivated' ? `${label} tenía viajes: quedó deshabilitado` : `${label} fue eliminado`, 'success');
+    refreshCounters();
+    return r || true;
+  } catch (e) { toast(errMsg(e), 'danger'); return false; }
+}
+
+async function viewVehicleDetail(view, id) {
+  view.innerHTML = `<div class="skeleton" style="height:18px;width:120px;margin:6px 0 14px"></div>${skeletonCard(110)}<div class="grid g-3-2 mt">${skeletonCard(420)}${skeletonCard(420)}</div>`;
+  let v;
+  try { v = await api.get(`/admin/fleet/vehicles/${encodeURIComponent(id)}`); }
+  catch (e) {
+    if (currentRoute !== 'vehiculos' || S.param !== id) return;
+    view.innerHTML = `<a class="back-link" href="#/vehiculos">${ic('arrow-left', 16)} Vehículos</a><div class="card">${emptyState('alert', e.status === 404 || e.status === 400 ? 'Vehículo no encontrado' : 'No pudimos abrir el vehículo', errMsg(e), 'tile-red')}</div>`;
+    return;
+  }
+  if (currentRoute !== 'vehiculos' || S.param !== id) return;
+  renderVehicleDetail(view, v);
+}
+
+function renderVehicleDetail(view, v) {
+  const admin = isAdmin(); const dn = drvName(v);
+  const label = `${v.make} ${v.model}`;
+  document.title = `${label} ${v.plate_number} · Vehículos`;
+  view.innerHTML = `
+    <a class="back-link" href="#/vehiculos">${ic('arrow-left', 16)} Vehículos</a>
+    <div class="card fd-head fd-veh">
+      <div class="fd-avatar">${catIcon(v.category, 30)}</div>
+      <div class="fd-main">
+        <div class="fd-title"><h2>${esc(label)} <span class="muted">${esc(v.model_year ?? '')}</span></h2>${plate(v.plate_number)}${vehBadge(v.status)}</div>
+        <div class="dh-meta"><span>${CAT[v.category]?.one ?? esc(v.category)}</span>${v.color ? `<span>${esc(v.color)}</span>` : ''}<span>${v.seats ?? '—'} asientos</span>${v.air_conditioning ? '<span>Aire acondicionado</span>' : ''}${v.price_per_km ? `<span>${gs(v.price_per_km)}/km</span>` : ''}</div>
+      </div>
+      <a class="dh-driver fd-driver" href="#/conductores/${v.driver_id}">${avatar(dn, 'sm')}<div class="grow"><b class="ellipsis">${esc(dn)}</b><small class="mono">${esc(v.phone ?? '')}</small></div>${ic('chevron-right', 16)}</a>
+      <div class="fd-acts"><a class="btn sm soft" href="#/verificacion/${v.id}">${ic('idcard', 15)} Expediente</a>${admin ? `<button class="btn sm ghost" id="vd-edit">${ic('edit', 15)} Editar</button><button class="btn sm icon danger-soft" id="vd-del" title="Eliminar vehículo" aria-label="Eliminar vehículo">${ic('trash', 15)}</button>` : ''}</div>
+    </div>
+    ${v.review_notes ? `<div class="notice warn mt">${ic('alert', 18)}<div><b>Notas de la última revisión</b><p>${esc(v.review_notes)}</p></div></div>` : ''}
+    <div class="grid g-3-2 mt">
+      <div class="stack" style="--gap:18px">
+        <div class="card"><div class="card-head"><div><h3>Fotografías</h3><div class="sub">${v.photos.length ? `${v.photos.length} foto${v.photos.length === 1 ? '' : 's'} · tocá una para ampliarla` : 'Sin fotos cargadas'}</div></div>${admin ? `<div class="actions"><button class="btn sm soft" id="vd-add-photo">${ic('camera', 15)} Subir foto</button></div>` : ''}</div>
+          <div class="card-body">${v.photos.length ? `<div class="gallery fd-gallery">${v.photos.map((p) => `
+            <div class="ph-cell"><button class="ph" data-vph="${p.id}">${photoThumb(p)}<span class="ph-lbl">${esc(ANGLE_ES[p.angle] ?? p.angle ?? 'Foto')}</span></button>${admin ? `<button class="ph-del" data-vph-del="${p.id}" title="Eliminar foto" aria-label="Eliminar foto">${ic('trash', 14)}</button>` : ''}</div>`).join('')}</div>`
+            : emptyState('camera', 'Sin fotos', 'Frente, parte trasera, laterales, interior y matrícula.')}</div></div>
+        <div class="card"><div class="card-head"><div><h3>Documentos del vehículo</h3><div class="sub">Cédula verde, habilitación y seguro</div></div>${admin ? `<div class="actions"><button class="btn sm soft" id="vd-add-doc">${ic('upload', 15)} Subir</button></div>` : ''}</div>
+          <div class="card-body">${v.documents.length ? `<div class="fd-docs">${v.documents.map((doc) => docRow({ ...doc, vehicle_id: v.id }, null, admin)).join('')}</div>` : emptyState('file', 'Sin documentos', 'Subí la cédula verde, la habilitación y el seguro.')}</div></div>
+      </div>
+      <div class="stack" style="--gap:18px">
+        <div class="card"><div class="card-head"><div><h3>Datos del vehículo</h3><div class="sub">Alta ${date(v.created_at)}${v.status_changed_at ? ` · estado actualizado ${relTime(v.status_changed_at)}` : ''}</div></div>${admin ? `<div class="actions"><button class="btn sm soft" data-vd-edit>${ic('edit', 15)} Editar</button></div>` : ''}</div>
+          <div class="card-body"><div class="dt-grid fd-kv">
+            ${kvItem('Marca', v.make)}${kvItem('Modelo', v.model)}${kvItem('Año', v.model_year)}${kvItem('Matrícula', v.plate_number, 'mono')}
+            ${kvItem('Color', v.color)}${kvItem('Asientos', v.seats)}${kvItem('Titularidad', OWNERSHIP_ES[v.ownership] ?? v.ownership)}${kvItem('Titular', v.owner_name)}
+            ${kvItem('Aire acondicionado', v.air_conditioning ? 'Sí' : 'No')}${kvItem('Precio por km', v.price_per_km ? gs(v.price_per_km) : '')}
+          </div></div></div>
+      </div>
+    </div>`;
+  const reload = () => { if (currentRoute === 'vehiculos' && S.param === v.id) viewVehicleDetail(view, v.id); };
+  loadThumbs(view);
+  $$('[data-vph]', view).forEach((b) => { b.onclick = () => { const p = v.photos.find((x) => x.id === b.dataset.vph); openFile(p.object_key, { title: `Foto · ${ANGLE_ES[p.angle] ?? p.angle ?? ''}`, sub: `${label} ${v.plate_number}`, photo: true }); }; });
+  $$('[data-vph-del]', view).forEach((b) => { b.onclick = async (e) => {
+    e.stopPropagation();
+    const p = v.photos.find((x) => x.id === b.dataset.vphDel);
+    const ok = await confirmDialog({ title: '¿Eliminar esta foto?', message: `${esc(ANGLE_ES[p.angle] ?? p.angle ?? 'Foto')} de ${esc(label)} ${esc(v.plate_number)}. Esta acción no se puede deshacer.`, confirm: 'Eliminar foto', tone: 'danger', icon: 'trash' });
+    if (!ok) return;
+    if (await act(() => api.del(`/admin/fleet/vehicles/${v.id}/photos/${p.id}`), 'Foto eliminada')) reload();
+  }; });
+  const edit = () => vehicleForm({ vehicle: v, onDone: reload });
+  $('#vd-edit', view)?.addEventListener('click', edit);
+  $('[data-vd-edit]', view)?.addEventListener('click', edit);
+  $('#vd-del', view)?.addEventListener('click', async () => { if (await deleteVehicle(v)) go('#/vehiculos'); });
+  $('#vd-add-photo', view)?.addEventListener('click', () => photoForm(v, reload));
+  $('#vd-add-doc', view)?.addEventListener('click', () => documentForm({ id: v.driver_id, first_name: v.first_name, last_name: v.last_name, phone: v.phone, vehicles: [v] }, { vehicleId: v.id, onDone: reload }));
+  bindDocActions(view, v.documents, dn, reload);
+}
+
+function photoForm(v, onDone) {
+  const have = new Set(v.photos.map((p) => p.angle));
+  const first = PHOTO_ANGLES.find((a) => !have.has(a)) || 'otra';
+  let getFile = () => null;
+  formModal({
+    title: 'Subir foto del vehículo', icon: 'camera', wide: false, submit: `${ic('upload', 16)} Subir foto`,
+    sub: `${esc(v.make)} ${esc(v.model)} · ${esc(v.plate_number)}`,
+    body: `<div class="stack" style="--gap:12px">
+      <label class="field"><span>Ángulo</span><select class="input" name="angle">${PHOTO_ANGLES.map((a) => `<option value="${a}" ${a === first ? 'selected' : ''}>${esc(ANGLE_ES[a] ?? a)}${have.has(a) ? ' · ya cargada' : ''}</option>`).join('')}</select></label>
+      ${dropzone('ph-drop')}
+    </div>`,
+    onOpen: ({ el }) => { getFile = bindDropzone(el, 'ph-drop', (m) => toast(m, 'danger')); },
+    onSubmit: async ({ val, invalid }) => {
+      const file = getFile();
+      if (!file) return invalid('ph-drop', 'Elegí la foto.');
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return invalid('ph-drop', 'Solo imágenes JPG, PNG o WebP.');
+      const fd = new FormData(); fd.append('file', file);
+      await api.upload(`/admin/fleet/vehicles/${v.id}/photos?${qs({ angle: val('angle') })}`, fd);
+      toast('Foto cargada', 'success'); onDone?.();
+      return undefined;
+    },
+  });
+}
+
+/** Aprobar, rechazar o suspender un conductor. Si el servidor rechaza (p. ej. 409 por documentos o datos faltantes) avisa y llama a `onError`. */
+async function reviewDriver(id, nm, dec, { onError } = {}) {
+  const cfg = {
+    approve: { title: `¿Aprobar a ${nm}?`, message: 'Podrá conectarse y recibir viajes. Se verifica que sus datos personales estén completos y sus documentos requeridos aprobados y vigentes.', confirm: 'Aprobar conductor', tone: 'success', icon: 'check-circle' },
+    reject: { title: `¿Rechazar a ${nm}?`, message: 'La postulación quedará rechazada y se notificará al conductor.', confirm: 'Rechazar', tone: 'danger', icon: 'x', reason: true, reasonLabel: 'Motivo del rechazo (se envía al conductor)', reasonRequired: true },
+    suspend: { title: `¿Suspender a ${nm}?`, message: 'Se desconectará de inmediato y no podrá recibir nuevos viajes.', confirm: 'Suspender', tone: 'danger', icon: 'ban', reason: true, reasonLabel: 'Motivo de la suspensión', reasonRequired: true },
+  }[dec];
+  const ok = await confirmDialog(cfg);
+  if (!ok) return false;
+  try {
+    await api.post(`/admin/drivers/${id}/review`, { decision: dec, ...(ok.reason ? { reason: ok.reason } : {}) });
+    toast({ approve: `${nm} fue aprobado`, reject: `${nm} fue rechazado`, suspend: `${nm} fue suspendido` }[dec], 'success');
+    refreshCounters();
+    return true;
+  } catch (e) {
+    toast(errMsg(e), 'danger'); onError?.(errMsg(e));
+    return false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,7 +2005,7 @@ const ITEM_ES = { missing: 'Falta', pending: 'Pendiente', approved: 'Aprobado', 
 const ITEM_TONE = { missing: 'danger', pending: 'warning', approved: 'success', observed: 'warning', expired: 'danger' };
 const itemBadge = (s) => `<span class="badge ${ITEM_TONE[s] ?? ''}">${ITEM_ES[s] ?? s}</span>`;
 const INSPECTION_KEYS = ['fotografias', 'condicion', 'seguridad'];
-const ANGLE_ES = { frente: 'Frente', atras: 'Parte trasera', lateral_izq: 'Lateral izquierdo', lateral_der: 'Lateral derecho', interior: 'Interior', matricula: 'Matrícula', tablero: 'Tablero' };
+const ANGLE_ES = { frente: 'Frente', atras: 'Parte trasera', lateral_izq: 'Lateral izquierdo', lateral_der: 'Lateral derecho', interior: 'Interior', matricula: 'Matrícula', tablero: 'Tablero', otra: 'Otra' };
 const DECISION_ES = { approve: ['Aprobado', 'success', 'check-circle'], observe: ['Observado', 'warning', 'alert'], reject: ['Rechazado', 'danger', 'x'], suspend: ['Suspendido', 'danger', 'ban'], reactivate: ['Reactivado', 'success', 'undo'], disable: ['Deshabilitado', '', 'power'] };
 
 let dossierDraft = { id: null, items: {} };
@@ -1213,6 +2032,7 @@ function renderDossier(view, d, hist) {
       <div class="dh-veh">${catIcon(v.category, 28)}<div><div class="row" style="gap:10px;flex-wrap:wrap"><h2>${esc(v.make)} ${esc(v.model)} <span class="muted">${esc(v.modelYear ?? '')}</span></h2>${plate(v.plate)}${vehBadge(v.status)}</div>
         <div class="dh-meta"><span>${CAT[v.category]?.one ?? v.category}</span><span>${esc(v.color ?? '—')}</span><span>${v.seats ?? '—'} asientos</span><span>${ic('key', 13)} ${esc(OWNERSHIP_ES[v.ownership] ?? v.ownership ?? '—')}${v.ownerName ? ` · ${esc(v.ownerName)}` : ''}</span>${v.declaredAt ? `<span>Declaración ${relTime(v.declaredAt)}</span>` : ''}</div></div></div>
       <div class="dh-driver">${avatar(drv.name || drv.phone)}<div class="grow"><b>${esc(drv.name || '—')}</b><small>${esc(drv.phone)}</small><div style="margin-top:4px">${drv.status === 'approved' ? '<span class="badge success plain">Conductor aprobado</span>' : `<span class="badge ${STATUS_TONE_DRV[drv.status] ?? 'warning'}">Conductor ${esc((STATUS_ES[drv.status] ?? drv.status).toLowerCase())}</span>`}</div></div>
+        ${driverRow ? `<a class="btn sm icon ghost" href="#/conductores/${driverRow.id}" title="Ficha del conductor" aria-label="Ficha del conductor">${ic('user', 15)}</a>` : ''}
         ${driverRow && drv.status !== 'approved' && isAdmin() ? `<button class="btn sm ${d.items.slice(0, 2).every((i) => i.status === 'approved') ? 'success' : ''}" id="dh-approve-driver" title="Requiere identidad y registro aprobados">${ic('check-circle', 15)} Aprobar conductor</button>` : ''}</div>
       <div class="dh-progress"><svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="${R}" fill="none" stroke="var(--line)" stroke-width="7"/><circle cx="32" cy="32" r="${R}" fill="none" stroke="${pct === 100 ? 'var(--success)' : 'var(--brand-500)'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(pct / 100) * C} ${C}" transform="rotate(-90 32 32)"/></svg><div><b>${approvedN}/${d.items.length}</b><small>controles aprobados</small></div></div>
     </div>

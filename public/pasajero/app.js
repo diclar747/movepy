@@ -3,7 +3,7 @@ import {
   DEMO, IS_DEMO, CENTER, PLACES, gs, km, mins, time, dateTime, initials, esc, $, $$, sleep, icon, logo, toast,
   createSession, createApi, connectSocket, createMap, vehicleMarker, pinMarker, dotMarker, badge,
   searchPlaces, reversePlace, placeDetails, myLocation, PLACE_ICON, routeGeometry,
-  relTime, enablePush, resumePush, pushPermission,
+  relTime, enablePush, resumePush, pushPermission, uploadFile, privateFileUrl,
 } from '/shared/movepy.js';
 import { renderWelcome } from '/shared/welcome.js';
 
@@ -276,7 +276,12 @@ function phoneStep() {
       <span class="grow"><b>Entrar con la cuenta demo</b><small>${esc(DEMO.passenger.name)} · ${fmtPhone(DEMO.passenger.phone)}</small></span>
       <span class="go">${icon('arrow-right', 18)}</span>
     </button>` : ''}
-    <p class="legal">Al ingresar te vamos a pedir que leas y aceptes los Términos y Condiciones.</p>`;
+    <p class="legal">Al ingresar te vamos a pedir que leas y aceptes los Términos y Condiciones.</p>
+    <a class="driver-link" href="/conductor/">
+      <span class="dl-ic">${icon('car', 18)}</span>
+      <span class="grow"><small>¿Sos conductor?</small><b>Ingresá a MovePy Conductor</b></span>
+      ${icon('chevron-right', 18)}
+    </a>`;
 }
 function otpStep({ phone, devCode }) {
   return `<button class="link-btn" data-act="login-back" style="margin:-6px 0 6px -6px">${icon('arrow-left', 16)} Cambiar número</button>
@@ -378,7 +383,7 @@ function renderTopbar() {
   const html = {
     home: () => `<div class="brandmark">${logo(30, true)}<span class="wordmark">MovePy</span></div><div class="grow"></div>
       <button class="tb-btn bell-btn" data-act="inbox" aria-label="Notificaciones">${bellIcon(20)}<span class="bell-count" hidden></span></button>
-      <button class="tb-avatar" data-act="tab" data-tab="profile" title="Perfil">${esc(initials(fullName()))}</button>`,
+      <button class="tb-avatar${photoCls()}" data-act="tab" data-tab="profile" data-avatar title="Perfil" aria-label="Perfil">${avatarInner()}</button>`,
     pick: () => back(S.pickTarget === 'origin' ? 'Punto de partida' : 'Elegí el destino'),
     options: () => back('Selecciona vehículo'),
     pay: () => titled(b?.payment_method === 'winsap' ? 'Esperando tu pago' : 'Confirmá tu pago', esc(methodLabel(b?.payment_method))),
@@ -1377,10 +1382,129 @@ function syncThemeSeg() {
   $$('[data-act="theme"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === pref)));
 }
 
+// ---------- foto de perfil ----------
+const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const AVATAR_MAX_MB = 6;
+/** Fotos ya descargadas (clave "upload:<uuid>" → blob URL). Se revocan al cambiar la foto o al cerrar sesión. */
+const avatarUrls = new Map();
+/** Claves que no se pudieron abrir: se muestran las iniciales sin reintentar en cada render. */
+const avatarFailed = new Set();
+let avatarLoading = null, avatarBusy = false;
+const AV_ICON = {
+  camera: '<path d="M4 8a2 2 0 0 1 2-2h1.6l1.5-2h5.8l1.5 2H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.6"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="9.5" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
+};
+const avIcon = (k, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${AV_ICON[k]}</svg>`;
+const avatarPhoto = () => { const k = S.me?.avatar_key; return (k && avatarUrls.get(k)) || null; };
+const photoCls = () => (avatarPhoto() ? ' has-photo' : '');
+/** Contenido de un avatar del pasajero: la foto si ya está descargada, si no las iniciales (y la descarga en segundo plano). */
+function avatarInner() {
+  const key = S.me?.avatar_key, url = avatarPhoto();
+  if (url) return `<img src="${esc(url)}" alt="" draggable="false" data-avatar-img="${esc(key)}">`;
+  if (key && !avatarFailed.has(key)) loadAvatar();
+  return esc(initials(fullName()));
+}
+/** Repinta todos los avatares del pasajero visibles (barra superior, perfil y menú de foto). */
+function paintAvatars() {
+  const html = avatarInner(), photo = !!avatarPhoto();
+  $$('[data-avatar]').forEach((el) => { el.innerHTML = html; el.classList.toggle('has-photo', photo); });
+}
+/** Guarda la URL de la foto vigente y revoca las anteriores (sin clave: revoca todas). */
+function setAvatarUrl(key, url) {
+  for (const [k, u] of avatarUrls) if (k !== key || u !== url) { URL.revokeObjectURL(u); avatarUrls.delete(k); }
+  if (key && url) avatarUrls.set(key, url);
+}
+function clearAvatars() { setAvatarUrl(null); avatarFailed.clear(); avatarLoading = null; }
+async function loadAvatar() {
+  const key = S.me?.avatar_key;
+  if (!key || avatarUrls.has(key) || avatarFailed.has(key) || avatarLoading === key) return;
+  avatarLoading = key;
+  try {
+    const { url } = await privateFileUrl(session, key);
+    if (S.me?.avatar_key !== key) { URL.revokeObjectURL(url); return; } // cambió o se cerró sesión mientras bajaba
+    setAvatarUrl(key, url);
+  } catch { avatarFailed.add(key); }
+  finally { if (avatarLoading === key) avatarLoading = null; }
+  paintAvatars();
+}
+/** Si la imagen no se puede mostrar (archivo dañado o formato no soportado), vuelven las iniciales. */
+function onAvatarImgError(img) {
+  const key = img.dataset.avatarImg; if (!key) return;
+  avatarFailed.add(key);
+  const u = avatarUrls.get(key); if (u) { URL.revokeObjectURL(u); avatarUrls.delete(key); }
+  paintAvatars();
+}
+function setAvatarBusy(on) {
+  avatarBusy = on;
+  $$('.hero-av').forEach((el) => { el.classList.toggle('busy', on); el.setAttribute('aria-busy', String(on)); });
+}
+function openAvatarMenu() {
+  if (avatarBusy) return;
+  const has = !!S.me?.avatar_key;
+  openOverlay(`<div class="dialog av-menu">
+    <div class="av-menu-preview"><span class="avatar${photoCls()}" data-avatar>${avatarInner()}</span></div>
+    <h3>Foto de perfil</h3>
+    <p class="body">Elegí una foto donde se vea bien tu cara. JPG, PNG o WEBP de hasta ${AVATAR_MAX_MB} MB.</p>
+    <div class="av-menu-list">
+      <button class="av-opt" data-act="avatar-pick"><span class="icon-tile">${avIcon('image', 19)}</span>
+        <span class="grow"><b>Elegir foto</b><small>Sacá una con la cámara o elegila de tu galería</small></span>${icon('chevron-right', 18)}</button>
+      ${has ? `<button class="av-opt danger" data-act="avatar-remove"><span class="icon-tile">${avIcon('trash', 19)}</span>
+        <span class="grow"><b>Quitar foto</b><small>Vas a ver tus iniciales en su lugar</small></span></button>` : ''}
+    </div>
+    <button class="btn ghost block" data-act="close-overlay">Cancelar</button></div>`);
+}
+function pickAvatar() {
+  const inp = $('#avatarIn');
+  if (inp) { inp.value = ''; inp.click(); } // el selector se abre dentro del mismo toque
+  closeOverlay();
+}
+async function uploadAvatar(file) {
+  const okType = AVATAR_TYPES.includes(file.type) || (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name || ''));
+  if (!okType) { toast('Elegí una imagen JPG, PNG o WEBP', 'danger'); return; }
+  if (file.size > AVATAR_MAX_MB * 1024 * 1024) { toast(`La foto pesa más de ${AVATAR_MAX_MB} MB. Probá con otra más liviana.`, 'danger'); return; }
+  if (!file.size) { toast('No pudimos leer esa imagen. Probá con otra.', 'danger'); return; }
+  setAvatarBusy(true);
+  try {
+    await guard('avatar', null, async () => {
+      const up = await uploadFile(api, file, 'avatar');
+      if (!up?.objectKey) throw new Error('No pudimos subir la foto. Probá de nuevo.');
+      const me = await api.request('PATCH', '/users/me', { avatarKey: up.objectKey });
+      // la foto local ya está en el teléfono: se muestra sin volver a descargarla
+      setAvatarUrl(up.objectKey, URL.createObjectURL(file));
+      avatarFailed.delete(up.objectKey);
+      S.me = { ...S.me, ...(me || {}), avatar_key: up.objectKey };
+      paintAvatars();
+      toast('Foto actualizada', 'success');
+    });
+  } finally { setAvatarBusy(false); }
+}
+async function removeAvatar() {
+  if (avatarBusy) return;
+  closeOverlay();
+  setAvatarBusy(true);
+  try {
+    await guard('avatar', null, async () => {
+      const me = await api.request('PATCH', '/users/me', { avatarKey: '' });
+      S.me = { ...S.me, ...(me || {}), avatar_key: null };
+      setAvatarUrl(null);
+      paintAvatars();
+      toast('Foto quitada', 'success');
+    });
+  } finally { setAvatarBusy(false); }
+}
+
 async function loadProfile(editing = false) {
   const page = pageEl('profile'), me = S.me || {};
   page.innerHTML = `<div class="page-body" style="padding:0">
-    <div class="profile-hero"><div class="avatar">${esc(initials(fullName()))}</div><h2>${esc(fullName())}</h2><p>${esc(fmtPhone(me.phone))}</p></div>
+    <div class="profile-hero">
+      <button class="hero-av${avatarBusy ? ' busy' : ''}" data-act="avatar-menu" aria-label="Foto de perfil: elegir o quitar" aria-busy="${avatarBusy}">
+        <span class="avatar${photoCls()}" data-avatar>${avatarInner()}</span>
+        <span class="hero-av-cam">${avIcon('camera', 15)}</span>
+        <span class="hero-av-busy"><span class="spinner"></span></span>
+      </button>
+      <input type="file" id="avatarIn" accept="image/*" hidden>
+      <h2>${esc(fullName())}</h2><p>${esc(fmtPhone(me.phone))}</p></div>
     <div class="profile-body" style="padding:0 16px 24px">
       <div class="p-card ${editing ? 'pad' : ''}" id="nameCard">${editing ? nameForm() : `
         <div class="p-row"><span class="icon-tile">${icon('user', 18)}</span><div class="grow"><small>Nombre</small><b>${esc(fullName())}</b></div><button class="btn sm soft" data-act="edit-name">Editar</button></div>
@@ -1675,6 +1799,7 @@ function walletList(tab) {
         <div class="grow" style="min-width:0"><b style="font-size:14.5px">${t.method === 'winsap' ? 'Recarga con QR o tarjeta' : 'Recarga por transferencia'}</b>
           <div class="xs muted">${dateTime(t.created_at)}${t.payer_reference ? ` · Op. ${esc(t.payer_reference)}` : ''}</div>
           <div style="margin-top:4px"><span class="badge ${tone}">${esc(TOPUP_STATUS[t.status] || t.status)}</span></div>
+          ${t.method === 'winsap' && t.fee_amount > 0 ? `<div class="xs muted" style="margin-top:3px">Pagaste ${gs(t.charged_amount)} · incluye costo QR/tarjeta ${gs(t.fee_amount)}</div>` : ''}
           ${t.status === 'rejected' && t.review_note ? `<div class="note-danger">${icon('alert', 13)} ${esc(t.review_note)}</div>` : ''}
           ${t.status === 'awaiting_payment' && t.payment_url ? `<a class="btn sm soft" style="margin-top:6px" href="${esc(t.payment_url)}" target="_blank" rel="noopener">${icon('external', 14)} Completar pago</a>` : ''}
         </div>
@@ -1744,6 +1869,7 @@ function topupBank(pw, lim) {
         <span class="dz-file" hidden></span></label></div>
     <button class="btn primary lg block" type="submit" data-busy="Enviando…" ${accts.length ? '' : 'disabled'}>${icon('send', 17)} Enviar para revisión</button>
     <p class="hint">${icon('clock', 13)} Un administrador verifica la transferencia y acredita el saldo.</p>
+    <p class="hint fee-free">${icon('check-circle', 13)} <b>Sin costo:</b> se acredita el monto completo que transferiste.</p>
   </form>`;
 }
 function topupQr(lim, enabled) {
@@ -1751,14 +1877,35 @@ function topupQr(lim, enabled) {
   return `<form id="qrTopupForm" class="stack" novalidate>
     <div class="qr-hero"><span class="pm-ic winsap big">${qrIcon()}</span><div><b>Pagá con QR o tarjeta</b><small>Te llevamos a la página segura de WinSap. El saldo se acredita solo, apenas se confirma el pago.</small></div></div>
     ${amountField(lim)}
-    <button class="btn primary lg block" type="submit" data-busy="Creando link de pago…">${icon('external', 17)} Ir a pagar</button>
+    <div class="fee-box" id="qrFee" aria-live="polite">${qrFeeHtml(0)}</div>
+    <button class="btn primary lg block" type="submit" id="qrPayBtn" data-busy="Creando link de pago…">${icon('external', 17)} Ir a pagar</button>
     <p class="hint">${icon('lock', 13)} No guardamos los datos de tu tarjeta.</p>
   </form>`;
+}
+/** Costo de recargar con QR/tarjeta: % del procesador configurado en el panel. Por transferencia no hay costo. */
+const qrFeePct = () => Number(S.wallet?.fees?.winsapPercent ?? 0);
+const qrFeeOf = (amount) => (amount > 0 && qrFeePct() > 0 ? Math.ceil((amount * qrFeePct()) / 100) : 0);
+function qrFeeHtml(amount) {
+  const pct = qrFeePct(), fee = qrFeeOf(amount);
+  const pctTxt = pct.toLocaleString('es-PY', { maximumFractionDigits: 2 });
+  if (!amount) return `<p class="xs muted">${icon('alert', 13)} Recargar con QR o tarjeta tiene un costo del <b>${pctTxt} %</b> que se suma al monto. Por transferencia es gratis.</p>`;
+  return `<div class="fee-row"><span>Recargás a tu billetera</span><b>${gs(amount)}</b></div>
+    <div class="fee-row"><span>Costo QR/tarjeta (${pctTxt} %)</span><b>${fee ? `+ ${gs(fee)}` : gs(0)}</b></div>
+    <div class="fee-row total"><span>Pagás en WinSap</span><b>${gs(amount + fee)}</b></div>`;
 }
 function bindTopup(ov) {
   const body = $('#topupBody', ov);
   const amt = $('#topAmount', ov);
-  amt?.addEventListener('input', () => { const v = parseGs(amt.value); amt.value = v ? nf0.format(v) : ''; });
+  const syncFee = () => {
+    const box = $('#qrFee', ov); if (!box) return;
+    const v = parseGs(amt?.value) || 0;
+    box.innerHTML = qrFeeHtml(v);
+    const btn = $('#qrPayBtn', ov);
+    if (btn && !btn.disabled) btn.innerHTML = `${icon('external', 17)} ${v ? `Pagar ${gs(v + qrFeeOf(v))}` : 'Ir a pagar'}`;
+  };
+  amt?.addEventListener('input', () => { const v = parseGs(amt.value); amt.value = v ? nf0.format(v) : ''; syncFee(); });
+  ov?.addEventListener('click', (e) => { if (e.target.closest('[data-act="quick-amount"]')) setTimeout(syncFee, 0); });
+  syncFee();
   const file = $('#receiptIn', ov);
   file?.addEventListener('change', () => {
     const f = file.files?.[0]; if (!f) return;
@@ -1810,7 +1957,7 @@ async function submitQrTopup(btn) {
     if (url && win && !win.closed) win.location.href = url;
     $('#topupBody').innerHTML = `<div class="center-block topup-done">
       <div class="dialog-icon brand"><span class="spinner"></span></div><h3>Esperando el pago</h3>
-      <p>Completá el pago de <b>${gs(amount)}</b> en la página de WinSap. El saldo se acredita automáticamente.</p>
+      <p>Completá el pago de <b>${gs(r?.charged_amount ?? amount)}</b> en la página de WinSap. Se acreditan <b>${gs(r?.amount ?? amount)}</b> a tu billetera apenas se confirma.</p>
       ${url ? `<a class="btn soft block" style="margin-top:14px" href="${esc(url)}" target="_blank" rel="noopener">${icon('external', 16)} Abrir página de pago</a>` : ''}
       <button class="btn ghost block" style="margin-top:6px" data-act="close-overlay">Cerrar</button></div>`;
     loadWalletSummary();
@@ -2084,6 +2231,9 @@ const ACTIONS = {
   'reload-wallet': () => loadWallet(),
   'edit-name': () => loadProfile(true),
   'cancel-name': () => loadProfile(false),
+  'avatar-menu': () => openAvatarMenu(),
+  'avatar-pick': () => pickAvatar(),
+  'avatar-remove': () => removeAvatar(),
   'del-contact': (el) => guard(`del-${el.dataset.id}`, el, async () => {
     await api.del(`/safety/contacts/${el.dataset.id}`); toast('Contacto eliminado', 'success'); await renderContacts();
   }),
@@ -2171,7 +2321,14 @@ function bindUi() {
       e.target.closest('.confirm-box')?.classList.toggle('checked', S.tripChecked);
       updateRequestCta();
     }
+    if (e.target.id === 'avatarIn') {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (f) uploadAvatar(f);
+    }
   });
+  // foto de perfil que no se puede mostrar → iniciales (los errores de <img> no burbujean: fase de captura)
+  phone.addEventListener('error', (e) => { if (e.target?.dataset?.avatarImg) onAvatarImgError(e.target); }, true);
   // OTP: avance automático, retroceso y pegado
   phone.addEventListener('input', (e) => {
     const inp = e.target; if (!inp.closest?.('#otp')) return;
@@ -2259,6 +2416,7 @@ function teardown() {
   closeOverlay(true); $$('#phone > .overlay').forEach((o) => o.remove());
   if (map) { map.remove(); map = null; }
   layers.nearby.clear(); layers.flow = []; layers.car = layers.approach = layers.dot = layers.eta = null;
+  clearAvatars(); avatarBusy = false;
   Object.assign(S, freshState());
 }
 async function boot() {

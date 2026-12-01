@@ -151,6 +151,20 @@ body.welcome-mode #root { position: relative; }
     linear-gradient(170deg, #5732e3 0%, #3a1fa6 45%, #22125f 100%);
   justify-content: flex-end;
 }
+/* foto de ciudad detrás del encabezado del ingreso, teñida con el violeta de marca para que el texto se lea */
+.wl-login-bg { position: absolute; left: 0; right: 0; top: 0; height: 66%; overflow: hidden; }
+.wl-login-bg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 78%; transform: scale(1.08); transition: transform 8s cubic-bezier(.2, .6, .2, 1); }
+.wl-login.is-active .wl-login-bg img { transform: scale(1); }
+.wl-login-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(90% 45% at 85% 0%, rgba(138, 107, 255, .30), transparent 70%),
+    linear-gradient(180deg, rgba(15, 11, 36, .35) 0%, rgba(58, 31, 166, .12) 30%, rgba(58, 31, 166, .30) 55%, rgba(27, 15, 77, .85) 85%, #1b0f4d 100%);
+}
+.wl-login > .wl-login-head, .wl-login > .wl-login-card { position: relative; z-index: 1; }
+.wl-login.has-img .wl-login-logo { background: rgba(255, 255, 255, .16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.wl-login.has-img .wl-login-head p { text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
+@media (prefers-reduced-motion: reduce) { .wl-login-bg img { transition: none; transform: none; } }
 .wl-login-head { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; padding: calc(env(safe-area-inset-top, 0px) + 80px) 26px 22px; }
 .wl-login-logo { width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 20px 40px -16px rgba(0, 0, 0, .5); }
 .wl-login h2 { margin-top: 18px; font: 800 30px/1.05 var(--wl-display); letter-spacing: -.04em; text-wrap: balance; }

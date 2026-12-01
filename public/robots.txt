@@ -1,0 +1,9 @@
+# MovePy - https://movepy.cd.com.py
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /v1/
+Disallow: /seguir/
+Disallow: /demo.html
+
+Sitemap: https://movepy.cd.com.py/sitemap.xml

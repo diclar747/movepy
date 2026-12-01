@@ -637,6 +637,45 @@ textarea.dv-textarea { height: auto; min-height: 104px; }
 .dv-theme-head { display: flex; align-items: center; gap: 12px; }
 .dv-theme-head .icon-tile { width: 40px; height: 40px; border-radius: 13px; }
 
+/* ---------- mis datos (foto y datos personales) ---------- */
+.dv-avatar-xl { overflow: hidden; }
+.dv-avatar-xl img, .dv-me-av img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+/* aviso "Completá tus datos" (Inicio y Perfil) */
+.dv-pbanner { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 12px; margin-bottom: 14px; border-radius: 16px; background: var(--warning-50); border: 1px solid rgba(201,122,0,.22); color: #7a4a00; }
+.dv-pbanner .grow { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dv-pbanner b { font-size: 13.5px; font-weight: 800; line-height: 1.3; color: #5e3800; }
+.dv-pbanner span { font-size: 12px; line-height: 1.35; }
+.dv-pbanner-ic { width: 38px; height: 38px; flex: none; border-radius: 12px; display: grid; place-items: center; background: var(--warning); color: #fff; }
+.dv-pbanner .btn { flex: none; }
+.dv-pbanner.card { margin-bottom: 0; box-shadow: var(--shadow); }
+.dv-has-pbanner .dv-fabs { bottom: 340px; }
+.dv-ok-t { color: var(--success); font-weight: 600; }
+.dv-warn-t { color: #8a5300; font-weight: 600; }
+/* página */
+.dv-datos-hero .dv-train-pct { display: grid; place-items: center; }
+.dv-me-photo { display: flex; gap: 16px; align-items: center; }
+.dv-me-photo .row .badge { height: 20px; font-size: 11px; padding: 0 7px; }
+.dv-me-photo p { margin-top: 4px; line-height: 1.4; }
+.dv-me-av { position: relative; width: 88px; height: 88px; font-size: 28px; overflow: hidden; background: var(--brand-100); color: var(--brand-700); box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--brand-200); }
+.dv-me-av.empty { background: var(--surface-2); color: var(--ink-3); box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--danger-50); }
+.dv-me-av .dv-ph-spin { border-radius: 50%; }
+.dv-me-photo-btns { --gap: 8px; margin-top: 10px; }
+.dv-file-btn { cursor: pointer; }
+.dv-file-btn[data-busy] { pointer-events: none; opacity: .75; }
+.dv-form-sec { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding-top: 4px; }
+.dv-form-sec:not(:first-child) { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 2px; }
+.dv-opt { font-style: normal; font-weight: 500; color: var(--ink-3); }
+.dv-hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
+.field.dv-miss > span::after { content: 'Falta'; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 700; background: var(--warning-50); color: #8a5300; vertical-align: 1px; }
+.field.dv-bad .input, .field.dv-bad .input-group { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-50); }
+.field.dv-bad .input-group .input { box-shadow: none; }
+.dv-me-phone { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+@media (max-width: 370px) {
+  .dv-me-photo { flex-direction: column; text-align: center; }
+  .dv-me-photo .row { justify-content: center; }
+  .dv-pbanner { flex-wrap: wrap; }
+}
+
 /* ---------- modo oscuro ---------- */
 /* Solo con <html data-theme="dark"> (lo fija /shared/theme.js). En claro nada de esto aplica.
    Acá van los casos cuyo valor claro no coincide con ningún token, para no alterar el modo claro. */
@@ -654,6 +693,10 @@ textarea.dv-textarea { height: auto; min-height: 104px; }
 [data-theme="dark"] .dv-callout.ok, [data-theme="dark"] .dv-pin-hint { color: #5fd6a4; }
 [data-theme="dark"] .dv-callout.warn, [data-theme="dark"] .dv-vfoot.warn { color: #f0c27a; }
 [data-theme="dark"] .dv-callout.bad { color: #ff9aa0; }
+/* aviso "Completá tus datos" y marcas de faltante */
+[data-theme="dark"] .dv-pbanner { color: #f0c27a; border-color: rgba(240,194,122,.22); }
+[data-theme="dark"] .dv-pbanner b { color: #ffd89a; }
+[data-theme="dark"] .dv-warn-t, [data-theme="dark"] .field.dv-miss > span::after { color: #f0c27a; }
 /* barras de ganancias: --brand-200 queda casi igual al riel en oscuro */
 [data-theme="dark"] .dv-bar-track i { background: var(--brand-300); }
 [data-theme="dark"] .dv-bar.today .dv-bar-track i { background: linear-gradient(180deg, #8a6bff, #5732e3); }

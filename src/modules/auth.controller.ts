@@ -1,13 +1,16 @@
 import {
-  BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Injectable, Logger, Patch, Post,
-  UnauthorizedException,
+  BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Injectable, Logger, OnModuleInit, Patch, Post,
+  Req, UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { IsEmail, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsDateString, IsEmail, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { AuthUser, CurrentUser, Public } from '../common/auth';
 import { DbService } from '../common/db.service';
 import { WhatsappService } from '../common/whatsapp.service';
+import { ageFrom, missingDriverProfile } from '../common/profile';
+import { hashPassword, verifyPassword } from '../common/password';
+import { UploadsService } from './uploads.controller';
 
 const PHONE = /^\+\d{8,15}$/;
 const OTP_TTL_S = 300;
@@ -34,18 +37,96 @@ class VerifyDto {
   @Matches(/^\d{6}$/, { message: 'code debe tener 6 dígitos' }) code!: string;
 }
 class RefreshDto { @IsString() refreshToken!: string }
+class AdminLoginDto {
+  @IsEmail({}, { message: 'Ingresá un correo válido' }) email!: string;
+  @IsString() @Length(1, 200) password!: string;
+}
+class PasswordDto {
+  @IsOptional() @IsString() @Length(0, 200) currentPassword?: string;
+  @IsString() @Length(10, 200, { message: 'La nueva contraseña necesita al menos 10 caracteres' }) newPassword!: string;
+}
 class ProfileDto {
   @IsOptional() @IsString() @Length(1, 100) firstName?: string;
   @IsOptional() @IsString() @Length(1, 100) lastName?: string;
-  @IsOptional() @IsEmail() email?: string;
+  @IsOptional() @IsEmail({}, { message: 'Email inválido' }) email?: string;
+  /** 'upload:<id>' de un archivo kind=avatar del propio usuario; '' quita la foto. */
+  @IsOptional() @Matches(/^(upload:[0-9a-f-]{36})?$/, { message: 'Foto inválida' }) avatarKey?: string;
+  @IsOptional() @Matches(/^\d{5,10}$/, { message: 'Cédula: solo números, de 5 a 10 dígitos' }) documentNumber?: string;
+  @IsOptional() @IsDateString({}, { message: 'Fecha de nacimiento inválida' }) birthDate?: string;
+  @IsOptional() @IsString() @Length(3, 200, { message: 'Dirección: entre 3 y 200 caracteres' }) address?: string;
+  @IsOptional() @IsString() @Length(2, 100, { message: 'Ciudad: entre 2 y 100 caracteres' }) city?: string;
+  @IsOptional() @IsString() @Length(2, 120, { message: 'Contacto de emergencia: entre 2 y 120 caracteres' }) emergencyName?: string;
+  @IsOptional() @Matches(/^\+?\d{8,15}$/, { message: 'Teléfono de emergencia inválido' }) emergencyPhone?: string;
 }
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   private readonly logger = new Logger('Auth');
   constructor(private readonly db: DbService, private readonly jwt: JwtService, private readonly wa: WhatsappService) {}
+
+  /**
+   * Super admin por correo y contraseña. SUPERADMIN_EMAIL + SUPERADMIN_PASSWORD (variables del servidor, nunca en el código)
+   * crean la cuenta en el primer arranque o restablecen su contraseña; después la variable de contraseña puede quitarse.
+   */
+  async onModuleInit() {
+    const email = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
+    const pw = process.env.SUPERADMIN_PASSWORD;
+    if (!email || !pw) return;
+    if (pw.length < 10) { this.logger.error('SUPERADMIN_PASSWORD debe tener al menos 10 caracteres'); return; }
+    try {
+      await this.db.tx(async (db) => {
+        let u = await this.db.one('SELECT id, password_hash FROM users WHERE lower(email) = $1', [email], db);
+        if (!u) {
+          u = await this.db.one(`INSERT INTO users(email, status) VALUES ($1,'active') RETURNING id, password_hash`, [email], db);
+          await db.query(`INSERT INTO user_profiles(user_id, first_name, last_name) VALUES ($1,'Super','Admin') ON CONFLICT (user_id) DO NOTHING`, [u.id]);
+          this.logger.log(`Cuenta de super admin creada: ${email}`);
+        }
+        await db.query(`INSERT INTO user_roles(user_id, role_id) SELECT $1, id FROM roles WHERE code = 'admin' ON CONFLICT DO NOTHING`, [u.id]);
+        await db.query(`UPDATE users SET status = 'active' WHERE id = $1 AND status <> 'active'`, [u.id]);
+        if (!(await verifyPassword(pw, u.password_hash))) {
+          await db.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [u.id, await hashPassword(pw)]);
+          this.logger.log('Contraseña del super admin establecida desde SUPERADMIN_PASSWORD');
+        }
+      });
+    } catch (e) {
+      this.logger.error(`No se pudo preparar el super admin: ${(e as Error).message}`);
+    }
+  }
+
+  /** Intentos fallidos por correo e IP: 5 cada 15 minutos. */
+  private readonly fails = new Map<string, number[]>();
+  async adminLogin(email: string, password: string, ip: string) {
+    const key = `${email.toLowerCase()}|${ip}`;
+    const now = Date.now();
+    const recent = (this.fails.get(key) ?? []).filter((t) => now - t < 15 * 60_000);
+    if (recent.length >= 5) throw new HttpException('Demasiados intentos; esperá unos minutos', HttpStatus.TOO_MANY_REQUESTS);
+    const u = await this.db.one(
+      `SELECT u.id, u.phone, u.status, u.password_hash,
+              EXISTS (SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id AND r.code IN ('admin','operator')) AS staff
+       FROM users u WHERE lower(u.email) = lower($1)`, [email],
+    );
+    const ok = !!u && u.staff && u.status === 'active' && (await verifyPassword(password, u.password_hash));
+    if (!ok) {
+      recent.push(now); this.fails.set(key, recent);
+      await this.db.pool.query(
+        `INSERT INTO audit_logs(actor_user_id, action, entity_type, entity_id, after_data, ip_address) VALUES ($1,'admin.login.failed','user',$1,$2,$3)`,
+        [u?.id ?? null, JSON.stringify({ email }), String(ip || '').replace(/^::ffff:/, '') || null],
+      ).catch(() => undefined);
+      throw new UnauthorizedException('Correo o contraseña incorrectos');
+    }
+    this.fails.delete(key);
+    return this.issueTokens(u.id, u.phone);
+  }
+
+  async changePassword(userId: string, current: string, next: string) {
+    const u = await this.db.one('SELECT password_hash FROM users WHERE id = $1', [userId]);
+    if (u?.password_hash && !(await verifyPassword(current, u.password_hash))) throw new UnauthorizedException('La contraseña actual no es correcta');
+    if (next.length < 10 || !/[a-zA-Z]/.test(next) || !/\d/.test(next)) throw new BadRequestException('La nueva contraseña necesita al menos 10 caracteres, con letras y números');
+    await this.db.pool.query('UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1', [userId, await hashPassword(next)]);
+    return { ok: true };
+  }
 
   /** Guarda el código (solo su hash) y lo envía por WhatsApp. Si el envío falla, se descarta para permitir reintentar. */
   private async issueOtp(phone: string, text: (code: string) => string) {
@@ -213,21 +294,41 @@ export class AuthController {
     return tokens;
   }
 
+  /** Panel admin: correo y contraseña (solo cuentas con rol admin u operador). */
+  @Public() @Post('admin/login') @HttpCode(200)
+  async adminLogin(@Body() dto: AdminLoginDto, @Req() req: any) {
+    const { refreshTokenId, ...tokens } = await this.auth.adminLogin(dto.email, dto.password, req.ip);
+    return tokens;
+  }
+
   @Public() @Post('logout') @HttpCode(200)
   logout(@Body() dto: RefreshDto) { return this.auth.logout(dto.refreshToken); }
 }
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly db: DbService) {}
+  constructor(private readonly db: DbService, private readonly uploads: UploadsService, private readonly auth: AuthService) {}
 
+  /**
+   * Perfil propio. `profile_missing`: datos que faltan para que un conductor pueda ser aprobado
+   * (foto, cédula, fecha de nacimiento, dirección, ciudad y contacto de emergencia).
+   */
   @Get('me')
   async me(@CurrentUser() user: AuthUser) {
     const profile = await this.db.one(
-      `SELECT u.id, u.phone, u.email, u.status, p.first_name, p.last_name, p.locale, d.id AS driver_id, d.status AS driver_status, d.rating
+      `SELECT u.id, u.phone, u.email, u.status, p.first_name, p.last_name, p.locale, p.avatar_key,
+              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone,
+              d.id AS driver_id, d.status AS driver_status, d.rating
        FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id LEFT JOIN drivers d ON d.user_id = u.id WHERE u.id = $1`, [user.id],
     );
-    return { ...profile, roles: user.roles };
+    return { ...profile, roles: user.roles, profile_missing: missingDriverProfile(profile) };
+  }
+
+  /** Cambio de contraseña (cuentas del panel admin). */
+  @Post('me/password') @HttpCode(200)
+  password(@CurrentUser() user: AuthUser, @Body() dto: PasswordDto) {
+    if (!user.roles.some((r) => r === 'admin' || r === 'operator')) throw new BadRequestException('Solo las cuentas del panel usan contraseña');
+    return this.auth.changePassword(user.id, dto.currentPassword ?? '', dto.newPassword);
   }
 
   @Patch('me')
@@ -237,9 +338,30 @@ export class UsersController {
       if (taken) throw new BadRequestException('Email ya registrado');
       await this.db.pool.query('UPDATE users SET email = $2, updated_at = now() WHERE id = $1', [user.id, dto.email]);
     }
+    if (dto.avatarKey) await this.uploads.assertOwned(dto.avatarKey, user.id, ['avatar']);
+    if (dto.birthDate) {
+      const age = ageFrom(dto.birthDate);
+      if (age == null || age < 16 || age > 100) throw new BadRequestException('Revisá la fecha de nacimiento');
+    }
+    if (dto.documentNumber) {
+      const dup = await this.db.one('SELECT 1 FROM user_profiles WHERE document_number = $1 AND user_id <> $2', [dto.documentNumber, user.id]);
+      if (dup) throw new BadRequestException('Esa cédula ya está registrada en otra cuenta');
+    }
+    const t = (v?: string) => (v === undefined ? null : v.trim());
     await this.db.pool.query(
-      `UPDATE user_profiles SET first_name = COALESCE($2, first_name), last_name = COALESCE($3, last_name) WHERE user_id = $1`,
-      [user.id, dto.firstName ?? null, dto.lastName ?? null],
+      `INSERT INTO user_profiles(user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [user.id],
+    );
+    await this.db.pool.query(
+      `UPDATE user_profiles SET
+         first_name = COALESCE($2, first_name), last_name = COALESCE($3, last_name),
+         avatar_key = CASE WHEN $4::text IS NULL THEN avatar_key WHEN $4 = '' THEN NULL ELSE $4 END,
+         document_number = COALESCE($5, document_number), birth_date = COALESCE($6::date, birth_date),
+         address = COALESCE($7, address), city = COALESCE($8, city),
+         emergency_name = COALESCE($9, emergency_name), emergency_phone = COALESCE($10, emergency_phone),
+         updated_at = now()
+       WHERE user_id = $1`,
+      [user.id, t(dto.firstName), t(dto.lastName), dto.avatarKey ?? null, t(dto.documentNumber), dto.birthDate ?? null,
+        t(dto.address), t(dto.city), t(dto.emergencyName), t(dto.emergencyPhone)],
     );
     return this.me(user);
   }

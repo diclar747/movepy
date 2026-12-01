@@ -36,6 +36,7 @@ const payments_service_1 = require("./modules/payments/payments.service");
 const winsa_provider_1 = require("./modules/payments/winsa.provider");
 const winsap_client_1 = require("./modules/payments/winsap.client");
 const whatsapp_service_1 = require("./common/whatsapp.service");
+const admin_fleet_controller_1 = require("./modules/admin-fleet.controller");
 const winsap_reconciler_1 = require("./modules/payments/winsap.reconciler");
 const places_controller_1 = require("./modules/places.controller");
 const public_controller_1 = require("./modules/public.controller");
@@ -56,7 +57,7 @@ exports.AppModule = AppModule = __decorate([
             health_controller_1.HealthController, auth_controller_1.AuthController, auth_controller_1.UsersController, drivers_controller_1.DriversController, quotes_controller_1.QuotesController, bookings_controller_1.BookingsController,
             bookings_controller_1.PaymentWebhooksController, bookings_controller_1.WinsaDevController, trips_controller_1.TripsController, trips_controller_1.RatingsController, wallet_controller_1.WalletController, wallet_controller_1.PushController,
             safety_controller_1.SafetyController, admin_controller_1.AdminController, dev_controller_1.DevController, places_controller_1.PlacesController, legal_controller_1.LegalController, uploads_controller_1.UploadsController,
-            bookings_controller_1.SpecWebhooksController, finance_controller_1.DriverFinanceController, finance_controller_1.AdminFinanceController, support_controller_1.SupportController, public_controller_1.PublicController, public_controller_1.AdminLeadsController,
+            bookings_controller_1.SpecWebhooksController, finance_controller_1.DriverFinanceController, finance_controller_1.AdminFinanceController, support_controller_1.SupportController, public_controller_1.PublicController, public_controller_1.AdminLeadsController, admin_fleet_controller_1.AdminFleetController,
         ],
         providers: [
             db_service_1.DbService, settings_service_1.SettingsService, audit_service_1.AuditService, auth_1.AuthResolver, maps_service_1.MapsService, notifications_service_1.NotificationsService, events_gateway_1.EventsGateway, ledger_service_1.LedgerService,
