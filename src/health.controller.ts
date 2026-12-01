@@ -2,6 +2,7 @@ import { Controller, Get, Header } from '@nestjs/common';
 import { Public } from './common/auth';
 import { DbService } from './common/db.service';
 import { MapsService } from './common/maps.service';
+import { uploadsStatus } from './modules/uploads.controller';
 
 @Controller('health')
 export class HealthController {
@@ -18,6 +19,7 @@ export class HealthController {
       database,
       maps: this.maps.provider,
       payments: process.env.WINSA_MODE === 'live' ? 'winsa-live' : 'winsa-mock',
+      uploads: uploadsStatus(),
     };
   }
 

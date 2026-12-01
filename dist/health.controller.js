@@ -14,6 +14,7 @@ const common_1 = require("@nestjs/common");
 const auth_1 = require("./common/auth");
 const db_service_1 = require("./common/db.service");
 const maps_service_1 = require("./common/maps.service");
+const uploads_controller_1 = require("./modules/uploads.controller");
 let HealthController = class HealthController {
     constructor(db, maps) {
         this.db = db;
@@ -34,6 +35,7 @@ let HealthController = class HealthController {
             database,
             maps: this.maps.provider,
             payments: process.env.WINSA_MODE === 'live' ? 'winsa-live' : 'winsa-mock',
+            uploads: (0, uploads_controller_1.uploadsStatus)(),
         };
     }
     mode() {
