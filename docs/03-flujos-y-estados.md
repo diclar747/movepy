@@ -32,3 +32,13 @@ Confirmar documentación real de API: crear cobro, estado, autenticación, webho
 - Aceptar una solicitud estando fuera de línea → 409.
 - Suspender al conductor o a su vehículo lo pasa a fuera de línea automáticamente.
 - Batería E2E sección 10 y 11.
+
+### Pantalla apagada / app en segundo plano
+- Una app web no corre con la pantalla apagada: el teléfono congela latidos, GPS y socket. Lo que sí llega es la **notificación push** (Web Push, el navegador despierta el service worker).
+- Por eso, un conductor en línea **con notificaciones activas** (`push_subscriptions` con `app='conductor'`) sigue recibiendo solicitudes con su última ubicación durante `background_online_s` (30 min) sin abrir la app. Sin notificaciones, rige `location_stale_s` (120 s).
+- Push de la oferta: prioridad alta (`urgency: high`, FCM la entrega aunque el teléfono esté en reposo), vibración larga, `requireInteraction`, y vida igual al plazo de la oferta (`TTL` = segundos restantes). Si llega tarde, el service worker la muestra como vencida.
+- Al vencer o cancelarse, el aviso se reemplaza (mismo `tag offer-<id>`) por "Solicitud vencida/cancelada". Al responder en la app, se quita de la barra.
+- Tocar la notificación abre o trae al frente la app; al volver a primer plano la app envía la ubicación, se reconecta y consulta `/drivers/me`, que trae la solicitud pendiente (`pendingOffer`, con `ttl_s`).
+- `missed_offers_offline` (2): tras esa cantidad de solicitudes seguidas sin respuesta desde la última conexión, el conductor pasa a fuera de línea solo y se le avisa (`driver.auto_offline`).
+- La app avisa en el inicio si faltan las notificaciones (`pushReady`), con instrucciones si están bloqueadas o si es un iPhone sin la app instalada (iOS solo da push a apps agregadas a la pantalla de inicio, iOS 16.4+).
+- Requisitos del teléfono (no controlables desde la web): Android → Chrome sin restricción de batería y notificaciones del sitio permitidas; iPhone → app instalada en la pantalla de inicio.

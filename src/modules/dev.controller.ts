@@ -4,7 +4,7 @@ import { Roles } from '../common/auth';
 import { DbService } from '../common/db.service';
 
 class SimulateDto {
-  @IsIn(['expire-document', 'stale-location', 'expire-share-link']) action!: string;
+  @IsIn(['expire-document', 'stale-location', 'background-location', 'expire-share-link']) action!: string;
   @IsUUID() id!: string;
 }
 
@@ -22,6 +22,8 @@ export class DevController {
     const sql: Record<string, string> = {
       'expire-document': `UPDATE documents SET expires_at = current_date - 1 WHERE id = $1`,
       'stale-location': `UPDATE driver_locations SET updated_at = now() - interval '1 hour' WHERE driver_id = $1`,
+      // Pantalla apagada hace 5 min: sin latidos de GPS, pero dentro de background_online_s.
+      'background-location': `UPDATE driver_locations SET updated_at = now() - interval '5 minutes' WHERE driver_id = $1`,
       'expire-share-link': `UPDATE shared_trip_links SET expires_at = now() - interval '1 minute' WHERE id = $1`,
     };
     const r = await this.db.pool.query(sql[dto.action], [dto.id]);

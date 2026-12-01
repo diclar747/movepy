@@ -537,7 +537,8 @@ async function boot() {
   // Atajo del manifest (?tab=…): salvo que haya un viaje en curso o el alta haya abierto "Mis datos" o el asistente.
   if (ENTRY.tab && !S.trip && !S.summary && S.veh.mode !== 'new' && !S.prof?.onboard) setTab(ENTRY.tab);
   ENTRY.tab = null; consumeEntry(['tab']);
-  resumePush(api, 'conductor').catch(() => {});
+  // Permiso ya concedido: vuelve a guardar la suscripción (pudo cambiar o vencer) y actualiza el aviso.
+  resumePush(api, 'conductor').then((ok) => { if (ok && !S.pushReady) { S.pushReady = true; renderHome(); } }).catch(() => {});
   loadInbox();
   if (!S.wallet) api.get('/driver/wallet').then((w) => { S.wallet = w; }).catch(() => {});
 }
@@ -552,7 +553,7 @@ function teardown() {
   Object.assign(S, {
     me: null, meError: null, tab: 'home', online: false, eligible: null, offer: null, trip: null, summary: null, simRunning: false,
     wallet: null, tx: null, history: null, lastBeat: null, req: null, dossiers: {}, veh: { mode: 'list', id: null, step: 0 },
-    prof: null, training: null, tickets: null, inbox: [], legalOpen: null, user: null, userError: null,
+    prof: null, training: null, tickets: null, inbox: [], legalOpen: null, user: null, userError: null, pushReady: null,
   });
 }
 
@@ -633,9 +634,9 @@ function tripFromMe(at) {
     legFrom: { ...S.pos }, arrivedAt: at.status === 'driver_arrived' ? Date.now() : null,
   };
 }
-function offerFromMe(po) {
+function offerFromMe(po, skew = 0) {
   return {
-    bookingId: po.booking_id, fare: Number(po.fare), expiresAt: po.expires_at, ttl: 30, skew: 0,
+    bookingId: po.booking_id, fare: Number(po.fare), expiresAt: po.expires_at, ttl: Number(po.ttl_s) || 30, skew,
     pickup: pt(po.pickup_lat, po.pickup_lng), destination: pt(po.dest_lat, po.dest_lng),
     distanceM: Number(po.distance_m) || 0, durationS: Number(po.duration_s) || 0, passenger: po.passenger_first_name || null,
   };
@@ -646,6 +647,7 @@ async function loadMe(initial = false) {
   try {
     const me = await api.get('/drivers/me');
     S.me = me; S.meError = null;
+    if (typeof me.pushReady === 'boolean') S.pushReady = me.pushReady;
     if (initial && !prefs.realGps && me.location?.lat != null) setPos(pt(me.location.lat, me.location.lng), { pan: true });
     if (me.location?.is_online && me.location.vehicle_id) { prefs.vehicleId = me.location.vehicle_id; savePrefs(); }
 
@@ -663,7 +665,7 @@ async function loadMe(initial = false) {
     }
 
     const po = me.pendingOffer;
-    if (!at && po && (!S.offer || S.offer.bookingId !== po.booking_id)) showOffer(offerFromMe(po));
+    if (!at && po && (!S.offer || S.offer.bookingId !== po.booking_id)) showOffer(offerFromMe(po, me.serverTime ? new Date(me.serverTime).getTime() - Date.now() : 0));
 
     if (initial) {
       if (me.location?.is_online) await assertOnline(true);
@@ -706,6 +708,7 @@ async function assertOnline(silent = false) {
   try {
     const r = await api.put('/drivers/availability', { online: true, vehicleId: v.id, lat: S.pos.lat, lng: S.pos.lng });
     S.online = !!r.online; S.eligible = r.eligible;
+    if (typeof r.pushReady === 'boolean') S.pushReady = r.pushReady;
     prefs.vehicleId = v.id; savePrefs();
     startHeartbeat();
     if (!silent) {
@@ -815,6 +818,32 @@ function connect() {
   sock?.socket.on('connect', () => { if (S.trip) sock.subscribeTrip(S.trip.id); });
 }
 
+/**
+ * Vuelta del segundo plano (desbloqueo de pantalla, toque en la notificación, cambio de app): con la pantalla
+ * apagada el teléfono congela la app (sin latidos, GPS ni socket). Al volver se pone al día al instante:
+ * ubicación nueva, reconexión y estado del servidor, que muestra la solicitud pendiente si la hay.
+ */
+let lastResume = 0;
+function resumeFromBackground() {
+  if (!root.classList.contains('dv-app') || !session.get()?.accessToken) return;
+  if (Date.now() - lastResume < 2000) return;
+  lastResume = Date.now();
+  if (sock?.socket && !sock.socket.connected) sock.socket.connect();
+  if ((S.online || S.trip) && prefs.realGps && navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition((p) => {
+      S.acc = Math.round(p.coords.accuracy); setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); sendBeat();
+    }, () => sendBeat(), { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 });
+  } else sendBeat();
+  loadMe();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') resumeFromBackground(); });
+addEventListener('pageshow', (e) => { if (e.persisted) resumeFromBackground(); });
+// El service worker avisa cuando llega un push o se toca una notificación con la app ya abierta.
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'movepy:open') { lastResume = 0; resumeFromBackground(); }
+  else if (e.data?.type === 'movepy:push' && /^offer-/.test(e.data.tag || '')) { lastResume = 0; resumeFromBackground(); }
+});
+
 function onEvent(ev, d = {}) {
   switch (ev) {
     case 'booking.offered': {
@@ -841,6 +870,12 @@ function onEvent(ev, d = {}) {
         toast(`${name} canceló el viaje. El cobro se reembolsa automáticamente.`, 'danger');
         loadMe();
       }
+      break;
+    case 'driver.auto_offline':
+      S.online = false; S.eligible = null; stopHeartbeat();
+      if (S.offer) clearOffer();
+      renderHome();
+      toast(`Quedaste fuera de línea: no respondiste ${d.missed ?? 2} solicitudes seguidas. Conectate cuando estés disponible.`, 'danger');
       break;
     case 'driver.availability.changed':
       if (typeof d.online === 'boolean' && d.online !== S.online && !S.toggling) {
@@ -925,7 +960,8 @@ function pushState() {
 async function activatePush(btn) {
   await withBusy(btn, async () => {
     await enablePush(api, 'conductor');
-    toast('¡Notificaciones activadas! Te avisamos aunque la app esté en segundo plano.', 'success');
+    S.pushReady = true;
+    toast('¡Notificaciones activadas! Te avisamos aunque la pantalla esté apagada.', 'success');
   });
   renderHome(); if (S.tab === 'profile') renderProfile();
 }
@@ -1033,11 +1069,25 @@ function statusCardHtml() {
   </div>`;
 }
 
+/** ¿Le llegan las solicitudes con la pantalla apagada? Requiere permiso concedido y la suscripción guardada en el servidor. */
+const pushOk = () => pushPermission() === 'granted' && S.pushReady !== false;
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+/** Aviso fijo mientras falten las notificaciones: sin ellas, con la pantalla apagada no llegan solicitudes. */
 function pushBannerHtml() {
-  return ''; // pwa.js muestra su propia hoja de notificaciones tras el login; el estado queda en Perfil.
-  if (prefs.pushDismissed || pushPermission() !== 'default') return '';
-  return `<div class="dv-push-banner">${icon('bell', 18)}<span class="grow">Activá las notificaciones para no perder solicitudes con la app en segundo plano.</span>
-    <button class="btn sm primary" id="pushOn" type="button">Activar</button><button class="dv-x" id="pushX" type="button" aria-label="Descartar">${icon('x', 14)}</button></div>`;
+  if (pushOk()) return '';
+  const p = pushPermission();
+  const lead = S.online ? '<b>Sin notificaciones no te llegan solicitudes con la pantalla apagada.</b>' : '<b>Activá las notificaciones</b> para recibir solicitudes con la pantalla apagada o la app cerrada.';
+  if (p === 'default' || (p === 'granted' && S.pushReady === false)) {
+    return `<div class="dv-push-banner">${icon('bell', 18)}<span class="grow">${lead}</span><button class="btn sm primary" id="pushOn" type="button">Activar</button></div>`;
+  }
+  const how = p === 'denied'
+    ? 'Están bloqueadas: tocá el candado junto a la dirección (o Ajustes del sitio) → Notificaciones → Permitir, y volvé a abrir la app.'
+    : IOS && !STANDALONE
+      ? 'En iPhone funcionan con la app instalada: Compartir → <b>Agregar a pantalla de inicio</b>, y abrila desde ese ícono.'
+      : 'Este navegador no las admite: abrí MovePy Conductor en Chrome.';
+  return `<div class="dv-push-banner">${icon('alert', 18)}<span class="grow">${lead} ${how}</span></div>`;
 }
 
 function idleSheetHtml() {
@@ -1067,7 +1117,7 @@ function idleSheetHtml() {
   return `<div class="sheet dv-idle on">${pushBannerHtml()}${profileBannerHtml()}
     <div class="dv-idle-head">
       <div class="dv-radar"><i></i><i></i>${icon('search', 20)}</div>
-      <div class="grow"><h3>Buscando viajes cerca tuyo</h3><p class="small muted">Mantené la app abierta: te avisamos con sonido y vibración.</p></div>
+      <div class="grow"><h3>Buscando viajes cerca tuyo</h3><p class="small muted">${pushOk() ? 'Podés bloquear el teléfono o usar otra app: cada solicitud te llega como notificación con sonido y vibración.' : 'Mantené la app abierta y la pantalla encendida: sin notificaciones no te avisamos en segundo plano.'}</p></div>
     </div>
     <div class="dv-scan"><i></i></div>
     <div class="dv-idle-meta">${gpsChip}<span class="xs muted" id="beat">Enviando ubicación…</span></div>
@@ -1122,11 +1172,17 @@ async function fetchOfferPassenger(bookingId, tries) {
 }
 function clearOffer() {
   clearInterval(timers.offer); delete timers.offer;
+  if (S.offer) closeOfferNotifications(S.offer.bookingId);
   S.offer = null;
   root.classList.remove('dv-has-offer');
   const ov = $('#overlay'); if (ov) ov.innerHTML = '';
   clearLayers();
   if (map && !S.trip) map.flyTo([S.pos.lat, S.pos.lng], 15, { duration: 0.5 });
+}
+/** Quita de la barra del teléfono el aviso de una solicitud ya respondida, vencida o cancelada. */
+function closeOfferNotifications(bookingId) {
+  navigator.serviceWorker?.getRegistration?.('/').then((reg) => reg?.getNotifications({ tag: `offer-${bookingId}` }))
+    .then((list) => list?.forEach((n) => n.close())).catch(() => {});
 }
 function alertOffer() {
   // Chrome bloquea vibrate() hasta que el usuario interactúe con la página.

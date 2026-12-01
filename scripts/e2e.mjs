@@ -518,6 +518,47 @@ async function main() {
   await api('PUT', '/drivers/location', { ...near(0.003, 0.002) }, driver1.accessToken);
   const back = await quoteFor(pA);
   check('Al volver la señal GPS el conductor reaparece', back.body.options.some((o) => o.driverId === driver1.driverId));
+
+  // Pantalla apagada / app en segundo plano: el teléfono deja de enviar ubicación.
+  await api('POST', '/dev/simulate', { action: 'background-location', id: driver1.driverId }, admin.accessToken);
+  const qBgNoPush = await quoteFor(pA);
+  check('Pantalla apagada 5 min sin notificaciones → no recibe solicitudes', !qBgNoPush.body.options.some((o) => o.driverId === driver1.driverId));
+  const meNoPush = await api('GET', '/drivers/me', undefined, driver1.accessToken);
+  check('La app sabe que faltan las notificaciones (pushReady=false)', meNoPush.body.pushReady === false, meNoPush.body.pushReady);
+  const pushEndpoint = `https://push.invalid/movepy-e2e-${run}`;
+  await api('POST', '/push/subscriptions', { subscription: { endpoint: pushEndpoint, keys: { p256dh: 'e2e', auth: 'e2e' } }, app: 'conductor' }, driver1.accessToken);
+  const mePush = await api('GET', '/drivers/me', undefined, driver1.accessToken);
+  check('Con notificaciones activadas → pushReady=true', mePush.body.pushReady === true);
+  const qBg = await quoteFor(pB);
+  const bgOpt = qBg.body.options.find((o) => o.driverId === driver1.driverId);
+  check('Pantalla apagada 5 min con notificaciones → sigue recibiendo solicitudes', !!bgOpt, short(qBg));
+  if (bgOpt) {
+    const bgBook = await bookAndPay(pB, qBg.body, bgOpt.optionId);
+    const bgMe = await api('GET', '/drivers/me', undefined, driver1.accessToken);
+    check('La solicitud le llega en segundo plano y queda pendiente al abrir la app', bgMe.body.pendingOffer?.booking_id === bgBook.booking.body.id && bgMe.body.pendingOffer.ttl_s >= 1, short(bgMe.body.pendingOffer));
+    await api('POST', `/bookings/${bgBook.booking.body.id}/cancel`, {}, pB.accessToken);
+  }
+  await api('POST', '/dev/simulate', { action: 'stale-location', id: driver1.driverId }, admin.accessToken);
+  const qBgLong = await quoteFor(pA);
+  check('Más de 30 min sin abrir la app → deja de recibir solicitudes', !qBgLong.body.options.some((o) => o.driverId === driver1.driverId));
+  await api('PUT', '/drivers/location', { ...near(0.003, 0.002) }, driver1.accessToken);
+
+  // Ofertas sin respuesta seguidas → fuera de línea automático (no hace pagar a pasajeros por un teléfono abandonado).
+  await api('PUT', '/admin/settings/offer_ttl_s', { value: 2 }, admin.accessToken);
+  for (let i = 0; i < 2; i++) {
+    const qM = await quoteFor(pB);
+    const mOpt = qM.body.options.find((o) => o.driverId === driver1.driverId);
+    if (!mOpt) break;
+    await bookAndPay(pB, qM.body, mOpt.optionId);
+    await sleep(5000);
+    const st = await api('GET', '/drivers/me', undefined, driver1.accessToken);
+    if (i === 0) check('1 solicitud sin responder → sigue en línea', st.body.location?.is_online === true, short(st.body.location));
+    else check('2 solicitudes seguidas sin responder → pasa a fuera de línea solo', st.body.location?.is_online === false, short(st.body.location));
+  }
+  await api('PUT', '/admin/settings/offer_ttl_s', { value: 30 }, admin.accessToken);
+  await api('DELETE', '/push/subscriptions', { endpoint: pushEndpoint }, driver1.accessToken);
+  const reOn = await api('PUT', '/drivers/availability', { online: true, vehicleId: driver1.vehicleId, ...near(0.003, 0.002) }, driver1.accessToken);
+  check('Puede volver a conectarse después del fuera de línea automático', reOn.body?.online === true && reOn.body.eligible === true, short(reOn));
   const d3docs = (await api('GET', '/drivers/me', undefined, driver3.accessToken)).body.documents;
   const lic = d3docs.find((d) => d.document_type === 'licencia');
   await api('POST', '/dev/simulate', { action: 'expire-document', id: lic.id }, admin.accessToken);

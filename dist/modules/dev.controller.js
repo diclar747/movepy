@@ -20,7 +20,7 @@ const db_service_1 = require("../common/db.service");
 class SimulateDto {
 }
 __decorate([
-    (0, class_validator_1.IsIn)(['expire-document', 'stale-location', 'expire-share-link']),
+    (0, class_validator_1.IsIn)(['expire-document', 'stale-location', 'background-location', 'expire-share-link']),
     __metadata("design:type", String)
 ], SimulateDto.prototype, "action", void 0);
 __decorate([
@@ -37,6 +37,7 @@ let DevController = class DevController {
         const sql = {
             'expire-document': `UPDATE documents SET expires_at = current_date - 1 WHERE id = $1`,
             'stale-location': `UPDATE driver_locations SET updated_at = now() - interval '1 hour' WHERE driver_id = $1`,
+            'background-location': `UPDATE driver_locations SET updated_at = now() - interval '5 minutes' WHERE driver_id = $1`,
             'expire-share-link': `UPDATE shared_trip_links SET expires_at = now() - interval '1 minute' WHERE id = $1`,
         };
         const r = await this.db.pool.query(sql[dto.action], [dto.id]);

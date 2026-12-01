@@ -9,8 +9,12 @@ export interface PushMessage {
   url?: string;
   /** Agrupa notificaciones: una nueva con el mismo tag reemplaza a la anterior. */
   tag?: string;
-  /** Notificaciones críticas (oferta de viaje, SOS) piden interacción. */
+  /** Notificaciones críticas (oferta de viaje, SOS) piden interacción y viajan con prioridad alta. */
   requireInteraction?: boolean;
+  /** Segundos que el servicio de push guarda el aviso si el teléfono no está conectado (por defecto 5 min). */
+  ttlS?: number;
+  /** Vencimiento del contenido (ofertas): el service worker no muestra como vigente un aviso que llegó tarde. */
+  expiresAt?: string;
 }
 
 /**
@@ -72,8 +76,9 @@ export class NotificationsService implements OnModuleInit {
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-        JSON.stringify({ title: msg.title, body: msg.body, url: msg.url ?? '/', tag: msg.tag, requireInteraction: !!msg.requireInteraction }),
-        { TTL: 300, urgency: msg.requireInteraction ? 'high' : 'normal' },
+        JSON.stringify({ title: msg.title, body: msg.body, url: msg.url ?? '/', tag: msg.tag, requireInteraction: !!msg.requireInteraction, expiresAt: msg.expiresAt ?? null }),
+        // urgency high: el servicio de push (FCM en Android) lo entrega al instante aunque el teléfono esté en reposo.
+        { TTL: Math.max(5, Math.round(msg.ttlS ?? 300)), urgency: msg.requireInteraction ? 'high' : 'normal' },
       );
       await this.db.pool.query('UPDATE push_subscriptions SET last_success_at = now() WHERE id = $1', [s.id]);
     } catch (e: any) {
@@ -88,13 +93,29 @@ const gs = (n: unknown) => `₲ ${new Intl.NumberFormat('es-PY').format(Math.rou
 
 /** Qué eventos de tiempo real (docs/04) también generan una notificación push, y con qué texto. */
 export const PUSH_FOR_EVENT: Record<string, (d: any) => PushMessage | null> = {
-  'booking.offered': (d) => ({ title: 'Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'} · ${gs(d.fare)} · respondé antes de que venza`, url: '/conductor/', tag: `offer-${d.bookingId}`, requireInteraction: true }),
+  // Oferta al conductor: el aviso vive lo mismo que la oferta (no tiene sentido entregarlo después).
+  'booking.offered': (d) => {
+    const leftS = d.expiresAt ? Math.round((new Date(d.expiresAt).getTime() - Date.now()) / 1000) : Number(d.offerTtlS) || 30;
+    const km = Number(d.distanceM) > 0 ? ` · viaje de ${(Number(d.distanceM) / 1000).toFixed(1).replace('.', ',')} km` : '';
+    return {
+      title: '🚗 Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'} · ${gs(d.fare)}${km}. Tocá para ver y aceptar (${Math.max(leftS, 1)} s).`,
+      url: '/conductor/', tag: `offer-${d.bookingId}`, requireInteraction: true, ttlS: leftS, expiresAt: d.expiresAt,
+    };
+  },
   'booking.accepted': () => ({ title: 'Tu conductor aceptó', body: 'Ya está en camino a buscarte.', url: '/pasajero/', tag: 'trip' }),
   'booking.rejected': () => ({ title: 'El conductor no pudo aceptar', body: 'Te devolvemos el pago. Elegí otro conductor.', url: '/pasajero/', tag: 'trip' }),
-  'booking.expired': () => ({ title: 'La solicitud venció', body: 'No hubo respuesta a tiempo. Te devolvemos el pago.', url: '/pasajero/', tag: 'trip' }),
+  // Mismo evento para ambos: al conductor le reemplaza el aviso de la oferta (mismo tag).
+  'booking.expired': (d) => (d.to === 'driver'
+    ? { title: 'La solicitud venció', body: 'No respondiste a tiempo. Seguís en línea para nuevas solicitudes.', url: '/conductor/', tag: `offer-${d.bookingId}` }
+    : { title: 'La solicitud venció', body: 'No hubo respuesta a tiempo. Te devolvemos el pago.', url: '/pasajero/', tag: 'trip' }),
+  'booking.cancelled': (d) => (d.by === 'passenger'
+    ? { title: 'Solicitud cancelada', body: 'El pasajero canceló la solicitud.', url: '/conductor/', tag: `offer-${d.bookingId}` }
+    : { title: 'Reserva cancelada', body: 'La reserva fue cancelada. Te devolvemos el pago.', url: '/pasajero/', tag: 'trip' }),
+  'driver.auto_offline': (d) => ({ title: 'Quedaste fuera de línea', body: `No respondiste ${d.missed ?? 2} solicitudes seguidas. Conectate de nuevo cuando estés disponible.`, url: '/conductor/', tag: 'availability' }),
   'trip.driver_arrived': () => ({ title: 'Tu conductor llegó', body: 'Te está esperando en el punto de encuentro.', url: '/pasajero/', tag: 'trip', requireInteraction: true }),
   'trip.completed': (d) => ({ title: 'Viaje finalizado', body: `Total ${gs(d.finalFare)}. ¡Calificá tu viaje!`, url: '/pasajero/', tag: 'trip' }),
-  'trip.cancelled': () => ({ title: 'Viaje cancelado', body: 'El viaje fue cancelado.', url: '/', tag: 'trip' }),
+  // Lo recibe la otra parte: si canceló el pasajero, el aviso es para el conductor.
+  'trip.cancelled': (d) => ({ title: 'Viaje cancelado', body: d.by === 'passenger' ? 'El pasajero canceló el viaje.' : 'El viaje fue cancelado.', url: d.by === 'passenger' ? '/conductor/' : '/pasajero/', tag: 'trip' }),
   'payment.refunded': (d) => ({ title: 'Reembolso acreditado', body: `${gs(d.amount)} ${d.destination === 'wallet' ? 'volvieron a tu billetera' : 'fueron reembolsados'}.`, url: '/pasajero/', tag: `refund-${d.paymentId}` }),
   'wallet.topup.approved': (d) => ({ title: 'Recarga aprobada', body: `Se acreditaron ${gs(d.amount)}. Saldo: ${gs(d.balance)}.`, url: '/pasajero/', tag: `topup-${d.topupId}` }),
   'wallet.topup.rejected': (d) => ({ title: 'Recarga rechazada', body: d.reason ? `Motivo: ${d.reason}` : 'Revisá el comprobante y volvé a intentar.', url: '/pasajero/', tag: `topup-${d.topupId}` }),

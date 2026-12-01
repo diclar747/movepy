@@ -348,18 +348,42 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       const b = await this.db.one(
         `UPDATE bookings b SET status = 'expired', updated_at = now()
          FROM drivers d WHERE b.id = $1 AND d.id = b.driver_id AND b.status IN ('requested','payment_pending') AND b.expires_at <= now()
-         RETURNING b.id, b.passenger_id, d.user_id AS driver_user_id,
+         RETURNING b.id, b.passenger_id, b.driver_id, d.user_id AS driver_user_id, b.offered_at IS NOT NULL AS was_offered,
            (SELECT id FROM payments WHERE booking_id = b.id) AS payment_id,
            (SELECT status FROM payments WHERE booking_id = b.id) AS payment_status`, [bookingId], db,
       );
       if (!b) return null;
       this.events.toUser(b.passenger_id, 'booking.expired', { bookingId: b.id });
-      this.events.toUser(b.driver_user_id, 'booking.expired', { bookingId: b.id });
+      // Solo si la oferta llegó a mostrarse al conductor (no cuando venció el pago del pasajero).
+      if (b.was_offered) this.events.toUser(b.driver_user_id, 'booking.expired', { bookingId: b.id, to: 'driver' });
       return b;
     });
     if (r?.payment_status === 'confirmed') await this.payments.refund(r.payment_id, 'Solicitud expirada sin respuesta');
     // Pago nunca completado: se desactiva el link de WinSap para que no pueda pagarse tarde.
     if (r?.payment_status === 'pending') await this.payments.abandon(r.payment_id);
+    if (r?.was_offered) await this.offlineIfUnresponsive(r.driver_id, r.driver_user_id).catch((e) => this.logger.warn(`auto-offline: ${e.message}`));
+  }
+
+  /**
+   * Conductor que dejó el teléfono sin atender (pantalla apagada, sin señal): tras N ofertas seguidas sin
+   * respuesta pasa a fuera de línea, para que los pasajeros no sigan pagando reservas que nadie atiende.
+   */
+  private async offlineIfUnresponsive(driverId: string, driverUserId: string) {
+    const n = await this.settings.num('missed_offers_offline', 2);
+    if (!(n > 0)) return;
+    const last = await this.db.many(
+      `SELECT b.status FROM bookings b JOIN driver_locations dl ON dl.driver_id = b.driver_id
+       WHERE b.driver_id = $1 AND b.offered_at IS NOT NULL AND b.offered_at >= COALESCE(dl.online_since, '-infinity')
+       ORDER BY b.offered_at DESC LIMIT $2`, [driverId, n],
+    );
+    if (last.length < n || last.some((b) => b.status !== 'expired')) return;
+    const off = await this.db.one(
+      `UPDATE driver_locations SET is_online = false, updated_at = now()
+       WHERE driver_id = $1 AND is_online
+         AND NOT EXISTS (SELECT 1 FROM trips t WHERE t.driver_id = $1 AND t.status IN ('accepted','driver_arriving','driver_arrived','in_progress'))
+       RETURNING driver_id`, [driverId],
+    );
+    if (off) this.events.toUser(driverUserId, 'driver.auto_offline', { missed: n });
   }
 
   private async lockForDriver(db: Db, user: AuthUser, bookingId: string) {

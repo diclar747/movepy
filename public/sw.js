@@ -1,6 +1,6 @@
 // Service worker de MovePy (scope "/"): PWA instalable y offline para pasajero, conductor y admin,
 // más notificaciones push (Web Push / VAPID).
-const VERSION = 'movepy-v13';
+const VERSION = 'movepy-v14';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -90,30 +90,51 @@ function appShellKey(url) {
 }
 
 // ---------- notificaciones push ----------
+// Llega aunque la app esté cerrada, en segundo plano o con la pantalla apagada (el navegador despierta este
+// service worker). En Android, una notificación nueva enciende la pantalla, suena y vibra según los ajustes del teléfono.
 self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = { title: 'MovePy', body: event.data?.text() ?? '' }; }
   const app = (data.url || '').match(/^\/(conductor|admin)\//)?.[1] ?? 'pasajero';
-  event.waitUntil(self.registration.showNotification(data.title || 'MovePy', {
-    body: data.body || '',
-    tag: data.tag || undefined,
-    renotify: !!data.tag,
-    requireInteraction: !!data.requireInteraction,
-    icon: `/shared/icons/${app}-192.png`,
-    badge: '/shared/icons/badge-96.png',
-    data: { url: data.url || '/' },
-    vibrate: data.requireInteraction ? [200, 100, 200, 100, 300] : [120],
-  }));
+  event.waitUntil((async () => {
+    // Un aviso de oferta que llegó tarde (teléfono sin señal): no se muestra como si siguiera vigente.
+    if (data.expiresAt && Date.parse(data.expiresAt) <= Date.now()) {
+      data = { ...data, title: 'Solicitud vencida', body: 'Llegó una solicitud mientras no tenías conexión y ya venció.', requireInteraction: false };
+    }
+    // Avisos a la app abierta (actualiza el estado al instante aunque el socket se haya cortado).
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const appTabs = tabs.filter((c) => new URL(c.url).pathname.startsWith(`/${app === 'pasajero' ? 'pasajero' : app}/`));
+    appTabs.forEach((c) => c.postMessage({ type: 'movepy:push', tag: data.tag || null, url: data.url || '/' }));
+    // Si la app está en pantalla, ella misma muestra la solicitud (con sonido): no se duplica el aviso.
+    if (appTabs.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    await self.registration.showNotification(data.title || 'MovePy', {
+      body: data.body || '',
+      tag: data.tag || undefined,
+      renotify: !!data.tag,
+      requireInteraction: !!data.requireInteraction,
+      silent: false,
+      timestamp: Date.now(),
+      icon: `/shared/icons/${app}-192.png`,
+      badge: '/shared/icons/badge-96.png',
+      data: { url: data.url || '/', tag: data.tag || null },
+      vibrate: data.requireInteraction ? [400, 150, 400, 150, 400, 150, 600] : [120],
+    });
+  })());
 });
 
-// Al tocar la notificación: enfoca la pestaña de esa app o abre una nueva.
+// Al tocar la notificación: trae al frente la app (o la abre) y le avisa que revise su estado (la solicitud).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || '/', self.location.origin);
   event.waitUntil((async () => {
     const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const sameApp = tabs.find((c) => new URL(c.url).pathname.startsWith(target.pathname.split('#')[0]) && 'focus' in c);
-    if (sameApp) { await sameApp.focus(); if (target.hash) sameApp.navigate?.(target.href); return; }
+    if (sameApp) {
+      await sameApp.focus();
+      sameApp.postMessage({ type: 'movepy:open', tag: event.notification.data?.tag || null, url: target.href });
+      if (target.hash) sameApp.navigate?.(target.href);
+      return;
+    }
     await self.clients.openWindow(target.href);
   })());
 });

@@ -320,7 +320,7 @@ let DriversController = class DriversController {
         const routeCols = `ST_Y(fq.origin::geometry) AS pickup_lat, ST_X(fq.origin::geometry) AS pickup_lng,
       ST_Y(fq.destination::geometry) AS dest_lat, ST_X(fq.destination::geometry) AS dest_lng, fq.distance_m::float, fq.duration_s,
       b.fare_amount::float AS fare, b.currency, pp.first_name AS passenger_first_name`;
-        const pendingOffer = await this.db.one(`SELECT b.id AS booking_id, b.expires_at, ${routeCols}
+        const pendingOffer = await this.db.one(`SELECT b.id AS booking_id, b.expires_at, GREATEST(1, round(EXTRACT(epoch FROM b.expires_at - b.offered_at)))::int AS ttl_s, ${routeCols}
        FROM bookings b JOIN fare_quotes fq ON fq.id = b.quote_id LEFT JOIN user_profiles pp ON pp.user_id = b.passenger_id
        WHERE b.driver_id = $1 AND b.status = 'requested' AND b.expires_at > now()`, [driver.id]);
         const activeTrip = await this.db.one(`SELECT t.id AS trip_id, t.status, b.id AS booking_id, ${routeCols}
@@ -334,7 +334,10 @@ let DriversController = class DriversController {
               (SELECT COALESCE(sum(t.final_fare - c.amount),0)::float FROM trips t JOIN commissions c ON c.trip_id = t.id
                  WHERE t.driver_id = d.id AND t.completed_at >= date_trunc('day', now())) AS earnings_today
        FROM drivers d WHERE d.id = $1`, [driver.id]);
-        return { ...driver, profile, stats, vehicles, documents, location: location ?? null, pendingOffer: pendingOffer ?? null, activeTrip: activeTrip ?? null };
+        return {
+            ...driver, profile, stats, vehicles, documents, location: location ?? null, pendingOffer: pendingOffer ?? null, activeTrip: activeTrip ?? null,
+            pushReady: await this.pushReady(user.id), serverTime: new Date().toISOString(),
+        };
     }
     async createVehicle(user, dto) {
         const driver = await this.myDriver(user);
@@ -458,11 +461,16 @@ let DriversController = class DriversController {
         if (!(await this.db.one('SELECT 1 FROM driver_pricing WHERE vehicle_id = $1 AND active', [v.id]))) {
             throw new common_1.BadRequestException('Configure la tarifa del vehículo antes de conectarse');
         }
-        await this.db.pool.query(`INSERT INTO driver_locations(driver_id, vehicle_id, position, is_online, updated_at) VALUES ($1,$2, ST_MakePoint($3,$4)::geography, true, now())
-       ON CONFLICT (driver_id) DO UPDATE SET vehicle_id = EXCLUDED.vehicle_id, position = EXCLUDED.position, is_online = true, updated_at = now()`, [driver.id, v.id, dto.lng, dto.lat]);
+        await this.db.pool.query(`INSERT INTO driver_locations(driver_id, vehicle_id, position, is_online, updated_at, online_since) VALUES ($1,$2, ST_MakePoint($3,$4)::geography, true, now(), now())
+       ON CONFLICT (driver_id) DO UPDATE SET vehicle_id = EXCLUDED.vehicle_id, position = EXCLUDED.position, is_online = true, updated_at = now(),
+         online_since = CASE WHEN driver_locations.is_online AND driver_locations.online_since IS NOT NULL THEN driver_locations.online_since ELSE now() END`, [driver.id, v.id, dto.lng, dto.lat]);
         const eligible = await this.dispatch.isEligible(driver.id, v.id);
+        const pushReady = await this.pushReady(user.id);
         this.events.toUser(user.id, 'driver.availability.changed', { online: true, vehicleId: v.id, eligible });
-        return { online: true, vehicleId: v.id, eligible };
+        return { online: true, vehicleId: v.id, eligible, pushReady };
+    }
+    async pushReady(userId) {
+        return !!(await this.db.one(`SELECT 1 FROM push_subscriptions WHERE user_id = $1 AND app = 'conductor' LIMIT 1`, [userId]));
     }
     async location(user, dto) {
         const driver = await this.myDriver(user);

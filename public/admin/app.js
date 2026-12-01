@@ -2398,7 +2398,9 @@ const SETTINGS_META = {
   search_radii_m: { label: 'Radios de búsqueda', desc: 'Anillos sucesivos (en metros) para buscar conductores cercanos.', kind: 'radii' },
   max_candidates: { label: 'Conductores candidatos', desc: 'Cantidad máxima de conductores evaluados por solicitud.', kind: 'number', unit: 'conductores' },
   offer_ttl_s: { label: 'Tiempo para aceptar una oferta', desc: 'Segundos que tiene el conductor para responder una solicitud.', kind: 'seconds' },
-  location_stale_s: { label: 'Vigencia de la ubicación', desc: 'Tras este tiempo sin GPS, el conductor deja de figurar en línea.', kind: 'seconds' },
+  location_stale_s: { label: 'Vigencia de la ubicación', desc: 'Tras este tiempo sin GPS, un conductor sin notificaciones deja de recibir solicitudes.', kind: 'seconds' },
+  background_online_s: { label: 'En línea con pantalla apagada', desc: 'Con notificaciones activas, el conductor sigue recibiendo solicitudes (con su última ubicación) durante este tiempo sin abrir la app.', kind: 'seconds' },
+  missed_offers_offline: { label: 'Solicitudes sin respuesta para desconectar', desc: 'Tras esta cantidad de solicitudes seguidas sin responder, el conductor pasa a fuera de línea solo. 0 = nunca.', kind: 'number', unit: 'solicitudes' },
   quote_ttl_s: { label: 'Validez de la cotización', desc: 'Tiempo durante el cual se respeta el precio cotizado al pasajero.', kind: 'seconds' },
   payment_ttl_s: { label: 'Tiempo para completar el pago', desc: 'Si el pago no se confirma en este plazo, la reserva vence.', kind: 'seconds' },
   share_link_ttl_s: { label: 'Validez del enlace para compartir viaje', desc: 'Duración del enlace público de seguimiento.', kind: 'seconds' },
@@ -2412,7 +2414,7 @@ const SETTINGS_GROUPS = [
   { title: 'Tarifas', sub: 'Límites que validan las tarifas de los conductores', icon: 'dollar', tile: 'tile-amber', keys: ['pricing_limits'] },
   { title: 'Billetera y retiros', sub: 'Recargas por transferencia, procesador y retiros', icon: 'wallet', tile: 'tile-green', keys: ['processor_fee_percent', 'topup_limits', 'topup_bank_accounts', 'payout_min', 'payout_sla_text'] },
   { title: 'Verificación', sub: 'Expediente digital de conductores y vehículos', icon: 'idcard', tile: 'tile-teal', keys: ['required_documents', 'vehicle_photos_min', 'safety_checklist', 'document_expiry_warning_days'] },
-  { title: 'Despacho', sub: 'Cómo se buscan y asignan conductores', icon: 'nav', tile: 'tile-blue', keys: ['search_radii_m', 'max_candidates', 'offer_ttl_s', 'location_stale_s'] },
+  { title: 'Despacho', sub: 'Cómo se buscan y asignan conductores', icon: 'nav', tile: 'tile-blue', keys: ['search_radii_m', 'max_candidates', 'offer_ttl_s', 'location_stale_s', 'background_online_s', 'missed_offers_offline'] },
   { title: 'Tiempos de reserva y pago', sub: 'Vencimientos del flujo del pasajero', icon: 'clock', tile: 'tile-red', keys: ['quote_ttl_s', 'payment_ttl_s', 'share_link_ttl_s'] },
 ];
 const humanSecs = (s) => { s = Number(s) || 0; if (s < 60) return `${s} s`; if (s < 3600) return `${+(s / 60).toFixed(1)} min`; return `${+(s / 3600).toFixed(1)} h`; };

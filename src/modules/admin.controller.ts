@@ -344,9 +344,13 @@ export class AdminController {
        FROM generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') d ORDER BY d`,
     );
     const stale = await this.settings.num('location_stale_s', 120);
+    const bg = await this.settings.num('background_online_s', 1800);
+    // Mismo criterio que el despacho: GPS reciente, o en segundo plano con notificaciones activas.
     const online = await this.db.many(
-      `SELECT v.category, count(*)::int AS n FROM driver_locations dl JOIN vehicles v ON v.id = dl.vehicle_id
-       WHERE dl.is_online AND dl.updated_at > now() - ($1 || ' seconds')::interval GROUP BY v.category`, [stale],
+      `SELECT v.category, count(*)::int AS n FROM driver_locations dl JOIN vehicles v ON v.id = dl.vehicle_id JOIN drivers d ON d.id = dl.driver_id
+       WHERE dl.is_online AND (dl.updated_at > now() - ($1 || ' seconds')::interval
+         OR (dl.updated_at > now() - ($2 || ' seconds')::interval AND EXISTS (SELECT 1 FROM push_subscriptions ps WHERE ps.user_id = d.user_id AND ps.app = 'conductor')))
+       GROUP BY v.category`, [stale, bg],
     );
     const recentTrips = await this.db.many(
       `SELECT t.id, t.status, t.created_at, t.completed_at, COALESCE(t.final_fare, b.fare_amount)::float AS fare, v.category,
