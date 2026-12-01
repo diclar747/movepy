@@ -1420,6 +1420,7 @@ function driverForm(d, onDone) {
       <div class="fm-grid">
         <label class="field"><span>Nombre *</span><input class="input" name="firstName" value="${v('first_name')}" maxlength="100" autocomplete="off"></label>
         <label class="field"><span>Apellido *</span><input class="input" name="lastName" value="${v('last_name')}" maxlength="100" autocomplete="off"></label>
+        <label class="field"><span>Género</span><select class="input" name="gender"><option value="">Sin indicar</option><option value="hombre" ${d?.gender === 'hombre' ? 'selected' : ''}>Hombre</option><option value="mujer" ${d?.gender === 'mujer' ? 'selected' : ''}>Mujer</option></select></label>
         <label class="field"><span>Cédula de identidad</span><input class="input mono" name="documentNumber" inputmode="numeric" value="${v('document_number')}" placeholder="Solo números" maxlength="12" autocomplete="off"></label>
         <label class="field"><span>Fecha de nacimiento</span><input class="input" name="birthDate" type="date" value="${v('birth_date')}" max="${maxBirth}" min="1920-01-01"></label>
         <label class="field span-2"><span>Dirección</span><input class="input" name="address" value="${v('address')}" maxlength="200" placeholder="Calle, número y barrio" autocomplete="off"></label>
@@ -1456,8 +1457,9 @@ function driverForm(d, onDone) {
         if (/^0\d{8,10}$/.test(ep)) ep = `+595${ep.slice(1)}`;
         if (!/^\+?\d{8,15}$/.test(ep)) return invalid('emergencyPhone', 'Teléfono inválido.');
       }
-      const fields = { firstName: fn, lastName: ln, email, documentNumber: doc, birthDate: birth, address: addr, city, emergencyName: en, emergencyPhone: ep };
-      const orig = { firstName: d?.first_name, lastName: d?.last_name, email: d?.email, documentNumber: d?.document_number, birthDate: d?.birth_date, address: d?.address, city: d?.city, emergencyName: d?.emergency_name, emergencyPhone: d?.emergency_phone };
+      const gender = val('gender');
+      const fields = { firstName: fn, lastName: ln, gender, email, documentNumber: doc, birthDate: birth, address: addr, city, emergencyName: en, emergencyPhone: ep };
+      const orig = { firstName: d?.first_name, lastName: d?.last_name, gender: d?.gender, email: d?.email, documentNumber: d?.document_number, birthDate: d?.birth_date, address: d?.address, city: d?.city, emergencyName: d?.emergency_name, emergencyPhone: d?.emergency_phone };
       const body = {};
       for (const [k, x] of Object.entries(fields)) if (x && (!edit || x !== (orig[k] ?? ''))) body[k] = x;
       if (edit && !Object.keys(body).length) { toast('No hay cambios para guardar'); return undefined; }
@@ -1544,7 +1546,7 @@ function renderDriverDetail(view, d) {
         <div class="card"><div class="card-head"><div><h3>Datos personales</h3><div class="sub">Identidad, domicilio y contacto de emergencia</div></div>${admin ? `<div class="actions"><button class="btn sm soft" data-edit-profile>${ic('edit', 15)} Editar</button></div>` : ''}</div>
           <div class="card-body"><div class="dt-grid fd-kv">
             ${kvItem('Nombre', d.first_name)}${kvItem('Apellido', d.last_name)}
-            ${kvItem('Cédula', d.document_number, 'mono')}${kvItem('Nacimiento', d.birth_date ? `${fmtDay(d.birth_date)} · ${ageOf(d.birth_date)} años` : '')}
+            ${kvItem('Género', d.gender === 'mujer' ? 'Mujer' : d.gender === 'hombre' ? 'Hombre' : '')}${kvItem('Cédula', d.document_number, 'mono')}${kvItem('Nacimiento', d.birth_date ? `${fmtDay(d.birth_date)} · ${ageOf(d.birth_date)} años` : '')}
             ${kvItem('Dirección', d.address)}${kvItem('Ciudad', d.city)}
             ${kvItem('Contacto de emergencia', d.emergency_name)}${kvItem('Teléfono de emergencia', d.emergency_phone, 'mono')}
             ${kvItem('Correo', d.email)}${kvItem('Teléfono', d.phone, 'mono')}

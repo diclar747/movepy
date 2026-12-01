@@ -80,3 +80,12 @@ Levanta PostGIS 16 y la app, con volúmenes para la base y los archivos subidos.
 
 ## Catálogo de vehículos
 `public/shared/vehicle-catalog.js`: marcas y modelos de autos/camionetas y de motos comunes en Paraguay, colores y años (desde 1998, `MIN_YEAR`). Los formularios de la app Conductor y del panel admin muestran la marca según la categoría y el modelo según la marca, con "Otra marca / Otro modelo / Otro color" para escribirlo. El servidor rechaza años anteriores a 1998.
+
+## Archivos subidos (fotos, documentos, comprobantes)
+Se guardan en la base de datos (`uploads.data`, migración 010): el hosting no permite escribir en disco y los redespliegues reemplazan la carpeta del sitio. Persisten entre versiones y entran en las copias de seguridad de la base. `/v1/health` informa `uploads.storage = "database"`.
+
+## Género del conductor y "Solo conductoras"
+`user_profiles.gender` (`hombre` | `mujer`, migración 009) es obligatorio para aprobar a un conductor. El pasajero puede activar "Solo conductoras" al elegir vehículo (`POST /v1/quotes` con `driverGender: "mujer"`); las opciones muestran la etiqueta "Conductora".
+
+## Términos y condiciones
+En Pasajero y Conductor la casilla "Leí y acepto" se habilita solo al llegar al final del documento ("Ir al final" desplaza hasta abajo). La aceptación guarda versión, huella (hash), fecha e IP.

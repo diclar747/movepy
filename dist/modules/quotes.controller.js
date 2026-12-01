@@ -49,6 +49,11 @@ __decorate([
     (0, class_validator_1.IsIn)(['moto', 'auto', 'camioneta']),
     __metadata("design:type", String)
 ], QuoteDto.prototype, "category", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['mujer', 'hombre']),
+    __metadata("design:type", String)
+], QuoteDto.prototype, "driverGender", void 0);
 function computeFare(distanceM, p) {
     const raw = p.pickup_fee + (distanceM / 1000) * p.price_per_km;
     return Math.ceil(Math.max(raw, p.minimum_fare) / 100) * 100;
@@ -67,7 +72,7 @@ let QuotesController = class QuotesController {
         if (!enabled.includes(dto.category))
             return { options: [], reason: 'Categoría no habilitada' };
         const route = await this.maps.route(dto.origin, dto.destination, dto.category);
-        const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category);
+        const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category, false, dto.driverGender);
         const options = candidates.map((c) => ({
             optionId: c.vehicle_id,
             driverId: c.driver_id,
@@ -79,7 +84,7 @@ let QuotesController = class QuotesController {
             pickupFee: c.pickup_fee,
             pickupEtaS: c.eta_s,
             pickupDistanceM: Math.round(c.distance_m / 100) * 100,
-            driver: { firstName: c.first_name, rating: c.rating },
+            driver: { firstName: c.first_name, rating: c.rating, gender: c.gender },
             vehicle: { category: c.category, make: c.make, model: c.model, year: c.model_year, color: c.color, plate: c.plate_number, seats: c.seats, airConditioning: c.air_conditioning, photos: c.photos },
         }));
         const ttl = await this.settings.num('quote_ttl_s', 300);

@@ -165,7 +165,7 @@ let AdminController = class AdminController {
     }
     async drivers(q) {
         const rows = await this.db.many(`SELECT d.id, d.user_id, d.status, d.rating::float, d.created_at, u.phone, u.email, p.first_name, p.last_name, p.avatar_key,
-              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone,
+              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone, p.gender,
               (SELECT count(*)::int FROM vehicles v WHERE v.driver_id = d.id) AS vehicles,
               (SELECT count(*)::int FROM documents doc WHERE doc.owner_user_id = d.user_id AND doc.review_status = 'pending') AS pending_documents,
               (SELECT count(*)::int FROM trips t WHERE t.driver_id = d.id AND t.status = 'completed') AS completed_trips,

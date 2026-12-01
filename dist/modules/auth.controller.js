@@ -150,6 +150,11 @@ __decorate([
     (0, class_validator_1.Matches)(/^\+?\d{8,15}$/, { message: 'Teléfono de emergencia inválido' }),
     __metadata("design:type", String)
 ], ProfileDto.prototype, "emergencyPhone", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['hombre', 'mujer'], { message: 'Género: hombre o mujer' }),
+    __metadata("design:type", String)
+], ProfileDto.prototype, "gender", void 0);
 const sha256 = (s) => (0, node_crypto_1.createHash)('sha256').update(s).digest('hex');
 let AuthService = class AuthService {
     constructor(db, jwt, wa) {
@@ -426,7 +431,7 @@ let UsersController = class UsersController {
     }
     async me(user) {
         const profile = await this.db.one(`SELECT u.id, u.phone, u.email, u.status, p.first_name, p.last_name, p.locale, p.avatar_key,
-              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone,
+              p.document_number, to_char(p.birth_date, 'YYYY-MM-DD') AS birth_date, p.address, p.city, p.emergency_name, p.emergency_phone, p.gender,
               d.id AS driver_id, d.status AS driver_status, d.rating
        FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id LEFT JOIN drivers d ON d.user_id = u.id WHERE u.id = $1`, [user.id]);
         return { ...profile, roles: user.roles, profile_missing: (0, profile_1.missingDriverProfile)(profile) };
@@ -463,9 +468,9 @@ let UsersController = class UsersController {
          document_number = COALESCE($5, document_number), birth_date = COALESCE($6::date, birth_date),
          address = COALESCE($7, address), city = COALESCE($8, city),
          emergency_name = COALESCE($9, emergency_name), emergency_phone = COALESCE($10, emergency_phone),
-         updated_at = now()
+         gender = COALESCE($11, gender), updated_at = now()
        WHERE user_id = $1`, [user.id, t(dto.firstName), t(dto.lastName), dto.avatarKey ?? null, t(dto.documentNumber), dto.birthDate ?? null,
-            t(dto.address), t(dto.city), t(dto.emergencyName), t(dto.emergencyPhone)]);
+            t(dto.address), t(dto.city), t(dto.emergencyName), t(dto.emergencyPhone), dto.gender ?? null]);
         return this.me(user);
     }
 };

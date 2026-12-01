@@ -21,6 +21,7 @@ class PageQuery {
   @IsOptional() @IsString() @Length(0, 100) q?: string;
   @IsOptional() @IsString() status?: string;
   @IsOptional() @IsIn(['moto', 'auto', 'camioneta']) category?: string;
+  @IsOptional() @IsIn(['hombre', 'mujer']) gender?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(5) @Max(100) pageSize?: number;
 }
@@ -34,6 +35,7 @@ class ProfileFields {
   @IsOptional() @IsString() @Length(2, 100) city?: string;
   @IsOptional() @IsString() @Length(2, 120) emergencyName?: string;
   @IsOptional() @Matches(/^\+?\d{8,15}$/, { message: 'Teléfono de emergencia inválido' }) emergencyPhone?: string;
+  @IsOptional() @IsIn(['hombre', 'mujer'], { message: 'Género: hombre o mujer' }) gender?: 'hombre' | 'mujer';
 }
 class CreateDriverDto extends ProfileFields {
   @Matches(PHONE, { message: 'Teléfono en formato +595981123456' }) phone!: string;
@@ -94,22 +96,22 @@ export class AdminFleetController {
   @Get('fleet/drivers')
   async drivers(@Query() q: PageQuery) {
     const { size, p, offset } = page(q);
-    const where = `($1::text IS NULL OR d.status::text = $1)
+    const where = `($1::text IS NULL OR d.status::text = $1) AND ($3::text IS NULL OR pr.gender = $3)
       AND ($2::text IS NULL OR lower(concat_ws(' ', pr.first_name, pr.last_name, u.phone, u.email, pr.document_number, pr.city)) LIKE $2
            OR EXISTS (SELECT 1 FROM vehicles vv WHERE vv.driver_id = d.id AND lower(vv.plate_number) LIKE $2))`;
-    const args = [q.status ?? null, like(q.q)];
+    const args = [q.status ?? null, like(q.q), q.gender ?? null];
     const total = (await this.db.one(
       `SELECT count(*)::int AS n FROM drivers d JOIN users u ON u.id = d.user_id LEFT JOIN user_profiles pr ON pr.user_id = u.id WHERE ${where}`, args,
     )).n;
     const rows = await this.db.many(
       `SELECT d.id, d.user_id, d.status, d.rating::float, d.created_at, u.phone, u.email, u.status AS user_status,
               pr.first_name, pr.last_name, pr.avatar_key, pr.document_number, to_char(pr.birth_date, 'YYYY-MM-DD') AS birth_date,
-              pr.address, pr.city, pr.emergency_name, pr.emergency_phone,
+              pr.address, pr.city, pr.emergency_name, pr.emergency_phone, pr.gender,
               (SELECT count(*)::int FROM vehicles v WHERE v.driver_id = d.id) AS vehicles,
               (SELECT count(*)::int FROM trips t WHERE t.driver_id = d.id AND t.status = 'completed') AS completed_trips,
               (SELECT dl.is_online AND dl.updated_at > now() - interval '120 seconds' FROM driver_locations dl WHERE dl.driver_id = d.id) AS online
        FROM drivers d JOIN users u ON u.id = d.user_id LEFT JOIN user_profiles pr ON pr.user_id = u.id
-       WHERE ${where} ORDER BY d.created_at DESC LIMIT $3 OFFSET $4`, [...args, size, offset],
+       WHERE ${where} ORDER BY d.created_at DESC LIMIT $4 OFFSET $5`, [...args, size, offset],
     );
     return { items: rows.map((r) => ({ ...r, profile_missing: missingDriverProfile(r) })), total, page: p, pageSize: size, pages: Math.max(1, Math.ceil(total / size)) };
   }
@@ -119,7 +121,7 @@ export class AdminFleetController {
     const d = await this.db.one(
       `SELECT d.id, d.user_id, d.status, d.rating::float, d.created_at, d.approved_at, u.phone, u.email, u.status AS user_status,
               pr.first_name, pr.last_name, pr.avatar_key, pr.document_number, to_char(pr.birth_date, 'YYYY-MM-DD') AS birth_date,
-              pr.address, pr.city, pr.emergency_name, pr.emergency_phone
+              pr.address, pr.city, pr.emergency_name, pr.emergency_phone, pr.gender
        FROM drivers d JOIN users u ON u.id = d.user_id LEFT JOIN user_profiles pr ON pr.user_id = u.id WHERE d.id = $1`, [id],
     );
     if (!d) throw new NotFoundException('Conductor no encontrado');
@@ -383,9 +385,10 @@ export class AdminFleetController {
       `UPDATE user_profiles SET first_name = COALESCE($2, first_name), last_name = COALESCE($3, last_name),
          document_number = COALESCE($4, document_number), birth_date = COALESCE($5::date, birth_date),
          address = COALESCE($6, address), city = COALESCE($7, city),
-         emergency_name = COALESCE($8, emergency_name), emergency_phone = COALESCE($9, emergency_phone), updated_at = now()
+         emergency_name = COALESCE($8, emergency_name), emergency_phone = COALESCE($9, emergency_phone),
+         gender = COALESCE($10, gender), updated_at = now()
        WHERE user_id = $1`,
-      [userId, t(dto.firstName), t(dto.lastName), t(dto.documentNumber), dto.birthDate ?? null, t(dto.address), t(dto.city), t(dto.emergencyName), t(dto.emergencyPhone)],
+      [userId, t(dto.firstName), t(dto.lastName), t(dto.documentNumber), dto.birthDate ?? null, t(dto.address), t(dto.city), t(dto.emergencyName), t(dto.emergencyPhone), dto.gender ?? null],
     );
   }
 }

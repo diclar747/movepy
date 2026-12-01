@@ -4,8 +4,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createReadStream, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { AuthUser, CurrentUser, isStaff } from '../common/auth';
 import { Db, DbService } from '../common/db.service';
@@ -19,53 +18,20 @@ const SIGNATURES: { mime: string; ext: string; test: (b: Buffer) => boolean }[] 
   { mime: 'image/webp', ext: 'webp', test: (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' },
   { mime: 'application/pdf', ext: 'pdf', test: (b) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
 ];
-/**
- * Carpeta de archivos privados. Orden: UPLOADS_DIR; en producción, una carpeta hermana del sitio
- * (../movepy-data/uploads: sobrevive a los redespliegues, que reemplazan la carpeta del sitio); .data/uploads;
- * y como último recurso la carpeta temporal del sistema. Se usa la primera en la que se puede escribir.
- */
-function pickUploadsRoot(): { root: string; tried: string[] } {
-  const candidates = [
-    process.env.UPLOADS_DIR,
-    process.env.NODE_ENV === 'production' ? resolve(process.cwd(), '..', 'movepy-data', 'uploads') : undefined,
-    resolve('.data/uploads'),
-    join(tmpdir(), 'movepy-uploads'),
-  ].filter((c): c is string => !!c).map((c) => resolve(c));
-  const tried: string[] = [];
-  for (const dir of candidates) {
-    try {
-      mkdirSync(dir, { recursive: true });
-      const probe = join(dir, '.write-test');
-      writeFileSync(probe, 'ok');
-      unlinkSync(probe);
-      return { root: dir, tried };
-    } catch (e) {
-      tried.push(`${dir}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
-    }
-  }
-  return { root: candidates[0], tried };
-}
-const PICKED = pickUploadsRoot();
-const ROOT = PICKED.root;
-/** Estado de la carpeta de archivos para /v1/health. */
-export function uploadsStatus() {
-  try {
-    const probe = join(ROOT, '.write-test');
-    writeFileSync(probe, 'ok'); unlinkSync(probe);
-    return { ok: true, dir: ROOT.includes('movepy-data') ? 'persistente' : ROOT.includes(tmpdir()) ? 'temporal' : 'sitio' };
-  } catch (e) {
-    return { ok: false, error: (e as NodeJS.ErrnoException).code ?? 'sin acceso' };
-  }
-}
-if (PICKED.tried.length) new Logger('Uploads').warn(`Carpetas sin acceso de escritura: ${PICKED.tried.join(' | ')}`);
-new Logger('Uploads').log(`Archivos privados en ${ROOT}`);
+/** Archivos guardados en disco por versiones anteriores (solo lectura; los nuevos van a la base). */
+const LEGACY_ROOT = resolve(process.env.UPLOADS_DIR ?? '.data/uploads');
+
+/** Estado del almacenamiento de archivos para /v1/health. */
+export function uploadsStatus() { return { ok: true, storage: 'database' }; }
 
 /**
- * Archivos privados (docs/02: "almacenamiento privado, URLs temporales"). En local se guardan en disco fuera de
- * public/; en producción este servicio se reemplaza por S3 con URLs firmadas sin cambiar las rutas de la API.
+ * Archivos privados (docs/02: "almacenamiento privado, URLs temporales"): se guardan en la base (uploads.data),
+ * porque el hosting no permite escribir en disco y los redespliegues reemplazan la carpeta del sitio.
+ * Solo el dueño y el staff los leen (las fotos de perfil, cualquier usuario con sesión).
  */
 @Injectable()
 export class UploadsService {
+  private readonly logger = new Logger('Uploads');
   constructor(private readonly db: DbService) {}
 
   async save(ownerId: string, kind: UploadKind, file: Express.Multer.File | undefined, db: Db = this.db.pool) {
@@ -75,19 +41,16 @@ export class UploadsService {
     if (!sig) throw new BadRequestException('Formato no permitido: usá JPG, PNG, WEBP o PDF');
     if ((kind === 'vehicle_photo' || kind === 'avatar') && sig.mime === 'application/pdf') throw new BadRequestException('Las fotos deben ser imágenes');
     const id = randomUUID();
-    const rel = `${kind}/${id}.${sig.ext}`;
+    const sha = createHash('sha256').update(file.buffer).digest('hex');
     try {
-      mkdirSync(join(ROOT, kind), { recursive: true });
-      writeFileSync(join(ROOT, rel), file.buffer);
+      await db.query(
+        `INSERT INTO uploads(id, owner_user_id, kind, path, mime, size_bytes, sha256, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, ownerId, kind, `db:${kind}/${id}.${sig.ext}`, sig.mime, file.size, sha, file.buffer],
+      );
     } catch (e) {
-      new Logger('Uploads').error(`No se pudo guardar ${rel} en ${ROOT}: ${(e as NodeJS.ErrnoException).code ?? (e as Error).message}`);
+      this.logger.error(`No se pudo guardar el archivo ${id}: ${(e as Error).message}`);
       throw new ServiceUnavailableException('No pudimos guardar el archivo. Intentá de nuevo en unos minutos.');
     }
-    const sha = createHash('sha256').update(file.buffer).digest('hex');
-    await db.query(
-      `INSERT INTO uploads(id, owner_user_id, kind, path, mime, size_bytes, sha256) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [id, ownerId, kind, rel, sig.mime, file.size, sha],
-    );
     return { uploadId: id, objectKey: `upload:${id}`, mime: sig.mime, sizeBytes: file.size };
   }
 
@@ -99,16 +62,21 @@ export class UploadsService {
   }
 
   async stream(user: AuthUser, id: string, res: any) {
-    const u = await this.db.one('SELECT owner_user_id, kind, path, mime FROM uploads WHERE id = $1', [id]);
+    const u = await this.db.one('SELECT owner_user_id, kind, path, mime, data FROM uploads WHERE id = $1', [id]);
     if (!u) throw new NotFoundException('Archivo no encontrado');
     // La foto de perfil la ve la contraparte del viaje (pasajero ↔ conductor); el resto, solo el dueño y el staff.
     if (u.owner_user_id !== user.id && !isStaff(user) && u.kind !== 'avatar') throw new ForbiddenException();
-    const full = join(ROOT, u.path);
-    if (!full.startsWith(ROOT) || !existsSync(full)) throw new NotFoundException('Archivo no encontrado');
-    res.setHeader('Content-Type', u.mime);
-    res.setHeader('Cache-Control', 'private, max-age=300');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Disposition', 'inline');
+    const send = () => {
+      res.setHeader('Content-Type', u.mime);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'inline');
+    };
+    if (u.data) { send(); res.end(u.data); return; }
+    // Archivos de versiones anteriores, guardados en disco.
+    const full = join(LEGACY_ROOT, u.path);
+    if (!full.startsWith(LEGACY_ROOT) || !existsSync(full)) throw new NotFoundException('Archivo no encontrado');
+    send();
     createReadStream(full).pipe(res);
   }
 }

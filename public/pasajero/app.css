@@ -761,3 +761,22 @@ textarea.input { height: 76px; padding: 10px 12px; resize: none; font-size: 14px
 /* foto de perfil y acceso de conductores: íconos con el violeta claro de texto sobre superficies oscuras */
 [data-theme="dark"] .driver-link .dl-ic, [data-theme="dark"] .av-opt:not(.danger) .icon-tile { color: var(--brand-700); }
 [data-theme="dark"] .hero-av-cam { box-shadow: 0 4px 12px -4px rgba(0, 0, 0, .8); }
+
+/* Términos: lectura obligatoria hasta el final antes de aceptar */
+.legal-gate { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px 12px; border-radius: 12px; background: var(--warning-50); color: var(--ink-2); font-size: 13px; }
+.legal-gate svg { flex: none; color: var(--warning); }
+.legal-gate .link-btn { margin-left: auto; white-space: nowrap; font-weight: 700; }
+.legal-gate.done { background: var(--success-50); }
+.legal-gate.done svg { color: var(--success); }
+.check-row.locked { opacity: .55; }
+
+/* filtro "Solo conductoras" */
+.women-toggle { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.women-toggle .wt-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #fde7f1; color: #c2185b; flex: none; }
+.women-toggle b { display: block; font-size: 14px; }
+.women-toggle small { display: block; font-size: 12px; color: var(--ink-3); }
+.women-toggle .switch { pointer-events: none; flex: none; }
+.women-toggle.on { border-color: #e91e63; background: #fff5f9; }
+.badge-fem { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: #fde7f1; color: #ad1457; font-size: 11px; font-weight: 700; vertical-align: middle; }
+[data-theme="dark"] .women-toggle.on { background: #3a1a2a; border-color: #e91e63; }
+[data-theme="dark"] .women-toggle .wt-ic, [data-theme="dark"] .badge-fem { background: #4a1d33; color: #f48fb1; }

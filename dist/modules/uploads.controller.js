@@ -18,7 +18,6 @@ const common_1 = require("@nestjs/common");
 const platform_express_1 = require("@nestjs/platform-express");
 const node_crypto_1 = require("node:crypto");
 const node_fs_1 = require("node:fs");
-const node_os_1 = require("node:os");
 const node_path_1 = require("node:path");
 const auth_1 = require("../common/auth");
 const db_service_1 = require("../common/db.service");
@@ -29,47 +28,12 @@ const SIGNATURES = [
     { mime: 'image/webp', ext: 'webp', test: (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' },
     { mime: 'application/pdf', ext: 'pdf', test: (b) => b.subarray(0, 5).toString('latin1') === '%PDF-' },
 ];
-function pickUploadsRoot() {
-    const candidates = [
-        process.env.UPLOADS_DIR,
-        process.env.NODE_ENV === 'production' ? (0, node_path_1.resolve)(process.cwd(), '..', 'movepy-data', 'uploads') : undefined,
-        (0, node_path_1.resolve)('.data/uploads'),
-        (0, node_path_1.join)((0, node_os_1.tmpdir)(), 'movepy-uploads'),
-    ].filter((c) => !!c).map((c) => (0, node_path_1.resolve)(c));
-    const tried = [];
-    for (const dir of candidates) {
-        try {
-            (0, node_fs_1.mkdirSync)(dir, { recursive: true });
-            const probe = (0, node_path_1.join)(dir, '.write-test');
-            (0, node_fs_1.writeFileSync)(probe, 'ok');
-            (0, node_fs_1.unlinkSync)(probe);
-            return { root: dir, tried };
-        }
-        catch (e) {
-            tried.push(`${dir}: ${e.code ?? e.message}`);
-        }
-    }
-    return { root: candidates[0], tried };
-}
-const PICKED = pickUploadsRoot();
-const ROOT = PICKED.root;
-function uploadsStatus() {
-    try {
-        const probe = (0, node_path_1.join)(ROOT, '.write-test');
-        (0, node_fs_1.writeFileSync)(probe, 'ok');
-        (0, node_fs_1.unlinkSync)(probe);
-        return { ok: true, dir: ROOT.includes('movepy-data') ? 'persistente' : ROOT.includes((0, node_os_1.tmpdir)()) ? 'temporal' : 'sitio' };
-    }
-    catch (e) {
-        return { ok: false, error: e.code ?? 'sin acceso' };
-    }
-}
-if (PICKED.tried.length)
-    new common_1.Logger('Uploads').warn(`Carpetas sin acceso de escritura: ${PICKED.tried.join(' | ')}`);
-new common_1.Logger('Uploads').log(`Archivos privados en ${ROOT}`);
+const LEGACY_ROOT = (0, node_path_1.resolve)(process.env.UPLOADS_DIR ?? '.data/uploads');
+function uploadsStatus() { return { ok: true, storage: 'database' }; }
 let UploadsService = class UploadsService {
     constructor(db) {
         this.db = db;
+        this.logger = new common_1.Logger('Uploads');
     }
     async save(ownerId, kind, file, db = this.db.pool) {
         if (!file?.buffer?.length)
@@ -82,17 +46,14 @@ let UploadsService = class UploadsService {
         if ((kind === 'vehicle_photo' || kind === 'avatar') && sig.mime === 'application/pdf')
             throw new common_1.BadRequestException('Las fotos deben ser imágenes');
         const id = (0, node_crypto_1.randomUUID)();
-        const rel = `${kind}/${id}.${sig.ext}`;
+        const sha = (0, node_crypto_1.createHash)('sha256').update(file.buffer).digest('hex');
         try {
-            (0, node_fs_1.mkdirSync)((0, node_path_1.join)(ROOT, kind), { recursive: true });
-            (0, node_fs_1.writeFileSync)((0, node_path_1.join)(ROOT, rel), file.buffer);
+            await db.query(`INSERT INTO uploads(id, owner_user_id, kind, path, mime, size_bytes, sha256, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [id, ownerId, kind, `db:${kind}/${id}.${sig.ext}`, sig.mime, file.size, sha, file.buffer]);
         }
         catch (e) {
-            new common_1.Logger('Uploads').error(`No se pudo guardar ${rel} en ${ROOT}: ${e.code ?? e.message}`);
+            this.logger.error(`No se pudo guardar el archivo ${id}: ${e.message}`);
             throw new common_1.ServiceUnavailableException('No pudimos guardar el archivo. Intentá de nuevo en unos minutos.');
         }
-        const sha = (0, node_crypto_1.createHash)('sha256').update(file.buffer).digest('hex');
-        await db.query(`INSERT INTO uploads(id, owner_user_id, kind, path, mime, size_bytes, sha256) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [id, ownerId, kind, rel, sig.mime, file.size, sha]);
         return { uploadId: id, objectKey: `upload:${id}`, mime: sig.mime, sizeBytes: file.size };
     }
     async assertOwned(objectKey, ownerId, kinds) {
@@ -103,18 +64,26 @@ let UploadsService = class UploadsService {
             throw new common_1.BadRequestException('Archivo inválido');
     }
     async stream(user, id, res) {
-        const u = await this.db.one('SELECT owner_user_id, kind, path, mime FROM uploads WHERE id = $1', [id]);
+        const u = await this.db.one('SELECT owner_user_id, kind, path, mime, data FROM uploads WHERE id = $1', [id]);
         if (!u)
             throw new common_1.NotFoundException('Archivo no encontrado');
         if (u.owner_user_id !== user.id && !(0, auth_1.isStaff)(user) && u.kind !== 'avatar')
             throw new common_1.ForbiddenException();
-        const full = (0, node_path_1.join)(ROOT, u.path);
-        if (!full.startsWith(ROOT) || !(0, node_fs_1.existsSync)(full))
+        const send = () => {
+            res.setHeader('Content-Type', u.mime);
+            res.setHeader('Cache-Control', 'private, max-age=300');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Disposition', 'inline');
+        };
+        if (u.data) {
+            send();
+            res.end(u.data);
+            return;
+        }
+        const full = (0, node_path_1.join)(LEGACY_ROOT, u.path);
+        if (!full.startsWith(LEGACY_ROOT) || !(0, node_fs_1.existsSync)(full))
             throw new common_1.NotFoundException('Archivo no encontrado');
-        res.setHeader('Content-Type', u.mime);
-        res.setHeader('Cache-Control', 'private, max-age=300');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Content-Disposition', 'inline');
+        send();
         (0, node_fs_1.createReadStream)(full).pipe(res);
     }
 };

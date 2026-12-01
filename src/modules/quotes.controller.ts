@@ -1,6 +1,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { IsIn, IsLatitude, IsLongitude, ValidateNested as Nested } from 'class-validator';
+import { IsIn, IsLatitude, IsLongitude, ValidateNested as Nested, IsOptional } from 'class-validator';
 import { AuthUser, CurrentUser } from '../common/auth';
 import { DbService } from '../common/db.service';
 import { MapsService } from '../common/maps.service';
@@ -13,6 +13,8 @@ class QuoteDto {
   @Nested() @Type(() => PointDto) origin!: PointDto;
   @Nested() @Type(() => PointDto) destination!: PointDto;
   @IsIn(['moto', 'auto', 'camioneta']) category!: string;
+  /** "mujer": solo conductoras (por ejemplo para llevar niños). */
+  @IsOptional() @IsIn(['mujer', 'hombre']) driverGender?: 'mujer' | 'hombre';
 }
 
 /** Tarifa cerrada por ruta cotizada (docs/03 "Pago inicial recomendado"). PYG sin decimales, redondeo a 100. */
@@ -37,7 +39,7 @@ export class QuotesController {
     const enabled = await this.settings.get<string[]>('enabled_categories');
     if (!enabled.includes(dto.category)) return { options: [], reason: 'Categoría no habilitada' };
     const route = await this.maps.route(dto.origin, dto.destination, dto.category);
-    const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category);
+    const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category, false, dto.driverGender);
     const options = candidates.map((c) => ({
       optionId: c.vehicle_id,
       driverId: c.driver_id,
@@ -49,7 +51,7 @@ export class QuotesController {
       pickupFee: c.pickup_fee,
       pickupEtaS: c.eta_s,
       pickupDistanceM: Math.round(c.distance_m / 100) * 100,
-      driver: { firstName: c.first_name, rating: c.rating },
+      driver: { firstName: c.first_name, rating: c.rating, gender: c.gender },
       vehicle: { category: c.category, make: c.make, model: c.model, year: c.model_year, color: c.color, plate: c.plate_number, seats: c.seats, airConditioning: c.air_conditioning, photos: c.photos },
     }));
     const ttl = await this.settings.num('quote_ttl_s', 300);

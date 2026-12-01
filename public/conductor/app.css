@@ -712,3 +712,11 @@ textarea.dv-textarea { height: auto; min-height: 104px; }
 
 /* catálogo de vehículos: campo de texto para "Otra marca / Otro modelo / Otro color" */
 .dv-other { margin-top: 6px; }
+
+/* Términos: lectura obligatoria hasta el final antes de aceptar */
+.dv-legal-gate { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: var(--warning-50); color: var(--ink-2); font-size: 13px; }
+.dv-legal-gate svg { flex: none; color: var(--warning); }
+.dv-legal-gate.done { background: var(--success-50); }
+.dv-legal-gate.done svg { color: var(--success); }
+.dv-link-btn { margin-left: auto; border: 0; background: none; color: var(--brand-600); font: 700 13px var(--font); cursor: pointer; white-space: nowrap; }
+.dv-check.locked { opacity: .55; }

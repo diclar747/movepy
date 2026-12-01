@@ -61,7 +61,7 @@ const uploadAs = (token, kind) => multipart(`/uploads?kind=${kind}`, token);
 async function completeProfile(token, seed) {
   const av = await uploadAs(token, 'avatar');
   return api('PATCH', '/users/me', {
-    avatarKey: av.body.objectKey, lastName: 'Prueba', documentNumber: `${seed}${run}`.slice(0, 9), birthDate: '1990-04-12',
+    avatarKey: av.body.objectKey, lastName: 'Prueba', gender: 'hombre', documentNumber: `${seed}${run}`.slice(0, 9), birthDate: '1990-04-12',
     address: 'Av. Mariscal López 1234', city: 'Asunción', emergencyName: 'María Pérez', emergencyPhone: '+595981000999',
   }, token);
 }
@@ -246,6 +246,9 @@ async function main() {
   check('Cercanos no expone coordenadas exactas', nearbyAuto.body.drivers?.every((d) => d.lat === undefined && d.distanceM >= 0 && d.etaS > 0), nearbyAuto.body.drivers?.[0]);
   const nearbyMoto = await api('GET', `/drivers/nearby?lat=${ORIGIN.lat}&lng=${ORIGIN.lng}&category=moto`, undefined, pA.accessToken);
   check('Cercanos moto solo devuelve motos', nearbyMoto.body.drivers?.length >= 1 && nearbyMoto.body.drivers.every((d) => d.category === 'moto'), short(nearbyMoto));
+  await api('PATCH', '/users/me', { gender: 'mujer' }, driver3.accessToken);
+  const qFem = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'auto', driverGender: 'mujer' }, pA.accessToken);
+  check('Solo conductoras: la cotización trae solo mujeres', qFem.body.options?.some((o) => o.driverId === driver3.driverId) && !qFem.body.options.some((o) => o.driverId === driver1.driverId) && qFem.body.options.every((o) => o.driver.gender === 'mujer'), short(qFem));
   const q1 = await quoteFor(pA);
   const opt1 = q1.body.options?.find((o) => o.driverId === driver1.driverId);
   const opt3 = q1.body.options?.find((o) => o.driverId === driver3.driverId);
@@ -639,7 +642,7 @@ async function main() {
   const fv = await api('GET', '/admin/fleet/vehicles?category=moto&pageSize=50', undefined, admin.accessToken);
   check('Flota: vehículos filtrados por categoría', fv.body.items?.length >= 1 && fv.body.items.every((v) => v.category === 'moto'), short(fv));
   const newPhone = `+5959829${run}`;
-  const nd = await api('POST', '/admin/fleet/drivers', { phone: newPhone, firstName: 'Admin', lastName: 'Alta', documentNumber: `7${run}`.slice(0, 9), birthDate: '1985-02-02', address: 'Calle 1', city: 'Luque', emergencyName: 'Ana', emergencyPhone: '+595981000111' }, admin.accessToken);
+  const nd = await api('POST', '/admin/fleet/drivers', { phone: newPhone, firstName: 'Admin', lastName: 'Alta', gender: 'mujer', documentNumber: `7${run}`.slice(0, 9), birthDate: '1985-02-02', address: 'Calle 1', city: 'Luque', emergencyName: 'Ana', emergencyPhone: '+595981000111' }, admin.accessToken);
   check('Admin da de alta un conductor con sus datos', nd.status === 201 && nd.body.status === 'pending' && nd.body.profile_missing?.join() === 'foto de perfil', short(nd));
   const ndDup = await api('POST', '/admin/fleet/drivers', { phone: newPhone, firstName: 'X', lastName: 'Y' }, admin.accessToken);
   check('Alta con un teléfono que ya es conductor → 409', ndDup.status === 409, short(ndDup));

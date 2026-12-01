@@ -470,9 +470,23 @@ function showLegal(pending) {
           <p class="dv-hash">Huella del documento · <span class="mono">${esc(String(d.hash).slice(0, 16))}…</span></p>
         </article>`;
       $('#legalFoot', ov).innerHTML = `
-        <label class="dv-check"><input type="checkbox" id="legalChk"><span class="dv-box">${icon('check', 14)}</span>
+        <div class="dv-legal-gate" id="legalGate">${icon('chevron-down', 16)}<span>Deslizá hasta el final del documento para poder aceptar.</span><button type="button" class="dv-link-btn" id="legalToEnd">Ir al final</button></div>
+        <label class="dv-check locked" id="legalRow"><input type="checkbox" id="legalChk" disabled><span class="dv-box">${icon('check', 14)}</span>
           <span>Leí y acepto ${name === 'terms' ? 'los' : 'la'} <b>${esc(d.title)}</b> (versión ${esc(d.version)}).</span></label>
         <button class="btn primary lg block" id="legalOk" type="button" disabled>${idx + 1 < pending.length ? 'Aceptar y continuar' : 'Aceptar y empezar'}</button>`;
+      // Lectura obligatoria: la casilla se habilita al llegar al final del documento.
+      const body = $('#legalBody', ov);
+      const unlock = () => {
+        const chk = $('#legalChk', ov); if (!chk || !chk.disabled) return;
+        if (body.scrollTop + body.clientHeight < body.scrollHeight - 24) return;
+        chk.disabled = false; $('#legalRow', ov)?.classList.remove('locked');
+        const g = $('#legalGate', ov); if (g) { g.classList.add('done'); g.innerHTML = `${icon('check-circle', 16)}<span>Llegaste al final. Ya podés aceptar.</span>`; }
+      };
+      body.scrollTop = 0;
+      body.addEventListener('scroll', unlock, { passive: true });
+      requestAnimationFrame(unlock);
+      $('#legalToEnd', ov).addEventListener('click', () => body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }));
+      $('#legalRow', ov).addEventListener('click', (e) => { if ($('#legalChk', ov).disabled) { e.preventDefault(); toast('Primero leé el documento hasta el final', 'danger'); } });
       $('#legalChk', ov).addEventListener('change', (e) => { $('#legalOk', ov).disabled = !e.target.checked; });
       $('#legalOk', ov).addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
         try {
@@ -2425,7 +2439,7 @@ function renderProfile() {
 }
 
 // ---------- mis datos (foto de perfil y datos personales que exige la aprobación) ----------
-const PROFILE_TOTAL = 9; // foto, nombre, apellido, cédula, nacimiento, dirección, ciudad, contacto y teléfono de emergencia
+const PROFILE_TOTAL = 10; // foto, nombre, apellido, cédula, nacimiento, dirección, ciudad, contacto y teléfono de emergencia
 const AGE_ITEM = 'ser mayor de edad';
 const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const CITIES = ['Asunción', 'San Lorenzo', 'Luque', 'Capiatá', 'Lambaré', 'Fernando de la Mora', 'Limpio', 'Ñemby', 'Mariano Roque Alonso', 'Villa Elisa', 'San Antonio', 'Itauguá', 'Ciudad del Este', 'Encarnación', 'Coronel Oviedo', 'Concepción', 'Pedro Juan Caballero'];
@@ -2568,6 +2582,7 @@ function paintDatos(el) {
           ${f('Nombre', 'nombre', `<input class="input" name="firstName" autocomplete="given-name" maxlength="100" value="${v('first_name')}" placeholder="Juan">`)}
           ${f('Apellido', 'apellido', `<input class="input" name="lastName" autocomplete="family-name" maxlength="100" value="${v('last_name')}" placeholder="Benítez">`)}
         </div>
+        ${f('Género', 'género (hombre o mujer)', `<input type="hidden" name="gender" value="${v('gender')}"><div class="segmented dv-seg" id="gSeg" role="radiogroup" aria-label="Género">${[['hombre', 'Hombre'], ['mujer', 'Mujer']].map(([k, l]) => `<button type="button" role="radio" data-g="${k}" aria-checked="${u.gender === k}" class="${u.gender === k ? 'on' : ''}">${l}</button>`).join('')}</div>`, 'Los pasajeros pueden pedir viajes solo con conductoras (por ejemplo, para llevar niños).')}
         ${f('Número de cédula', 'número de cédula', `<input class="input num" name="documentNumber" inputmode="numeric" maxlength="10" value="${v('document_number')}" placeholder="4567890">`, 'Solo números, sin puntos.')}
         ${f('Fecha de nacimiento', 'fecha de nacimiento', `<input class="input" type="date" name="birthDate" min="${yearsAgo(100)}" max="${yearsAgo(18)}" value="${v('birth_date')}">`, 'Tenés que ser mayor de 18 años.')}
         ${f('Correo', '', `<input class="input" type="email" name="email" autocomplete="email" inputmode="email" maxlength="200" value="${v('email')}" placeholder="vos@correo.com">`)}
@@ -2588,6 +2603,11 @@ function paintDatos(el) {
   const form = $('#datosForm', el);
   const doc = $('[name=documentNumber]', form);
   doc.addEventListener('input', () => { doc.value = digits(doc.value).slice(0, 10); });
+  $$('#gSeg button', form).forEach((b) => b.addEventListener('click', () => {
+    $('[name=gender]', form).value = b.dataset.g;
+    $$('#gSeg button', form).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', String(x === b)); });
+    b.closest('.field')?.classList.remove('dv-bad');
+  }));
   const ph = $('[name=emergencyPhone]', form);
   ph.addEventListener('input', () => {
     if (ph.value.trim().startsWith('+')) { ph.value = `+${digits(ph.value).slice(0, 15)}`; return; }
@@ -2626,7 +2646,7 @@ function leaveOnboarding() { S.prof = null; startNewVehicle(); setTab('vehicle')
 function collectDatos(form) {
   const u = S.user; const val = (n) => String($(`[name=${n}]`, form).value || '').trim();
   const FIELDS = [
-    ['firstName', 'first_name', 'tu nombre'], ['lastName', 'last_name', 'tu apellido'], ['documentNumber', 'document_number', 'tu número de cédula'],
+    ['firstName', 'first_name', 'tu nombre'], ['lastName', 'last_name', 'tu apellido'], ['gender', 'gender', 'tu género'], ['documentNumber', 'document_number', 'tu número de cédula'],
     ['birthDate', 'birth_date', 'tu fecha de nacimiento'], ['email', 'email', 'tu correo'], ['address', 'address', 'tu dirección'],
     ['city', 'city', 'tu ciudad'], ['emergencyName', 'emergency_name', 'el contacto de emergencia'], ['emergencyPhone', 'emergency_phone', 'el teléfono de emergencia'],
   ];

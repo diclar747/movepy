@@ -11,6 +11,8 @@ import { renderWelcome } from '/shared/welcome.js';
 // Estado
 // ======================================================================
 const session = createSession('pasajero');
+/** Ícono "conductora" (símbolo femenino), del mismo trazo que los demás. */
+const femaleIcon = (size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V22M8.5 18.5h7"/></svg>`;
 let loggingOut = false;
 const api = createApi(session, {
   onLogout: () => {
@@ -38,6 +40,7 @@ const S = freshState();
 function freshState() {
   return {
     me: null, tab: 'home', view: 'home', category: 'auto',
+    womenOnly: (() => { try { return localStorage.getItem('movepy:pasajero:womenOnly') === '1'; } catch { return false; } })(),
     origin: { ...DEFAULT_ORIGIN }, dest: null, pickTarget: 'dest', pickReturn: 'home',
     nearby: [], quote: null, quoteLoading: false, quoteError: null, optionId: null, idemKey: null,
     booking: null, bookingId: null, sig: '', subscribed: null, selfCancel: false,
@@ -672,7 +675,10 @@ const SHEETS = {
     else if (S.quoteError) list = `<div class="opt-empty"><div class="icon-tile" style="background:var(--danger-50);color:var(--danger)">${icon('alert', 26)}</div><b>No pudimos cotizar</b><p class="small muted">${esc(S.quoteError)}</p><button class="btn soft" style="margin-top:12px" data-act="requote">${icon('refresh', 16)} Reintentar</button></div>`;
     else if (!q?.options?.length) {
       const other = S.category === 'auto' ? 'moto' : 'auto';
-      list = `<div class="opt-empty"><div class="icon-tile">${icon(S.category === 'moto' ? 'moto' : 'car', 28)}</div><b>No hay ${CAT[S.category].plural} disponibles cerca</b>
+      list = S.womenOnly ? `<div class="opt-empty"><div class="icon-tile">${femaleIcon(28)}</div><b>No hay conductoras disponibles cerca</b>
+        <p class="small muted">Probá de nuevo en unos minutos o quitá el filtro para ver a todos los conductores.</p>
+        <div class="row" style="justify-content:center;margin-top:12px"><button class="btn soft" data-act="women-only">Ver todos los conductores</button><button class="btn ghost" data-act="requote">${icon('refresh', 16)} Reintentar</button></div></div>`
+      : `<div class="opt-empty"><div class="icon-tile">${icon(S.category === 'moto' ? 'moto' : 'car', 28)}</div><b>No hay ${CAT[S.category].plural} disponibles cerca</b>
         <p class="small muted">${esc(q?.reason || 'Probá de nuevo en unos segundos o elegí otra categoría.')}</p>
         <div class="row" style="justify-content:center;margin-top:12px"><button class="btn soft" data-act="cat" data-cat="${other}">Probar ${CAT[other].label}</button><button class="btn ghost" data-act="requote">${icon('refresh', 16)} Reintentar</button></div></div>`;
     } else {
@@ -686,7 +692,7 @@ const SHEETS = {
           <span class="art">${vehArt(v.category, v.color, 74)}</span>
           <span style="min-width:0"><span class="name">${esc([v.make, v.model].filter(Boolean).join(' ') || CAT[S.category].label)}</span>
             ${v.plate ? `<span class="plate sm"><b>${esc(v.plate)}</b></span>` : ''}
-            <span class="meta">${esc(o.driver?.firstName || 'Conductor')} ${ratingHtml(o.driver?.rating, 12)}</span>
+            <span class="meta">${esc(o.driver?.firstName || 'Conductor')} ${ratingHtml(o.driver?.rating, 12)}${o.driver?.gender === 'mujer' ? ` <span class="badge-fem">${femaleIcon(11)} Conductora</span>` : ''}</span>
             <span class="meta">${gs(o.pricePerKm)}/km · ${esc(v.color || '')}${v.airConditioning ? ' · A/C' : ''}</span></span>
           <span class="price"><b>${gs(o.fare)}</b><span>llega en ${mins(o.pickupEtaS)}</span></span></button>`;
       }).join('');
@@ -706,6 +712,8 @@ const SHEETS = {
         </div>
       </div>
       ${catSeg(true)}
+      <button class="women-toggle ${S.womenOnly ? 'on' : ''}" data-act="women-only" role="switch" aria-checked="${!!S.womenOnly}">
+        <span class="wt-ic">${femaleIcon(18)}</span><span class="grow"><b>Solo conductoras</b><small>Ideal para viajar con niños o si preferís una mujer al volante</small></span><span class="switch ${S.womenOnly ? 'on' : ''}" aria-hidden="true"></span></button>
       <div class="opts">${list}</div>
       <div id="confirmArea">${sel ? `${payMethodRows(sel.fare)}${confirmBox(sel)}` : ''}</div>
       <div class="cta"><button class="btn primary lg block" data-act="request" data-busy="Reservando…" disabled>
@@ -1025,7 +1033,7 @@ async function loadQuote() {
   if (S.view === 'options') renderSheet();
   try {
     const [q] = await Promise.all([
-      api.post('/quotes', { origin: pt(S.origin), destination: pt(S.dest), category: S.category }),
+      api.post('/quotes', { origin: pt(S.origin), destination: pt(S.dest), category: S.category, ...(S.womenOnly ? { driverGender: 'mujer' } : {}) }),
       loadWalletSummary(),
       S.tripLegal ? null : api.get('/legal/trip_confirmation').then((d) => { S.tripLegal = d; }).catch(() => {}),
     ]);
@@ -1613,7 +1621,8 @@ async function showTerms({ mandatory = false } = {}) {
       <footer class="legal-foot">
         ${accepted ? `<div class="legal-ok">${icon('check-circle', 18)}<span>Aceptaste la versión ${esc(S.terms.version)}${S.terms.acceptedAt ? ` el ${esc(dateTime(S.terms.acceptedAt))}` : ''}.</span></div>
           <button class="btn primary lg block" data-act="close-overlay">Listo</button>`
-        : `<label class="check-row"><input type="checkbox" id="termsCheck"><span class="box">${icon('check', 14, 'stroke-width="3"')}</span>
+        : `<div class="legal-gate" id="legalGate">${icon('chevron-down', 16)}<span>Deslizá hasta el final del documento para poder aceptar.</span><button type="button" class="link-btn" id="legalToEnd">Ir al final</button></div>
+          <label class="check-row locked" id="termsRow"><input type="checkbox" id="termsCheck" disabled><span class="box">${icon('check', 14, 'stroke-width="3"')}</span>
             <span>He leído y acepto los <b>Términos y Condiciones (v<span id="termsVer">1.1</span>)</b> y la <b>Política de Privacidad</b><small>Política de privacidad en elaboración</small></span></label>
           <button class="btn primary lg block" id="termsBtn" data-act="accept-terms" data-busy="Guardando…" disabled>Aceptar y continuar</button>
           ${mandatory ? '<button class="btn ghost block sm" data-act="logout" style="margin-top:4px">Ahora no · cerrar sesión</button>' : ''}`}
@@ -1621,12 +1630,23 @@ async function showTerms({ mandatory = false } = {}) {
   if (mandatory) ov.dataset.locked = '1';
 
   const doc = $('#legalDoc', ov);
+  // La casilla se habilita recién al llegar al final del documento (lectura obligatoria antes de aceptar).
+  const unlock = () => {
+    const chk = $('#termsCheck', ov); if (!chk || !chk.disabled || !S.termsDoc) return;
+    if (doc.scrollTop + doc.clientHeight < doc.scrollHeight - 24) return;
+    chk.disabled = false;
+    $('#termsRow', ov)?.classList.remove('locked');
+    const g = $('#legalGate', ov); if (g) { g.classList.add('done'); g.innerHTML = `${icon('check-circle', 16)}<span>Llegaste al final. Ya podés aceptar.</span>`; }
+  };
   doc.addEventListener('scroll', () => {
-    const bar = $('#legalBar', ov); if (!bar) return;
-    bar.style.width = `${Math.min(100, (doc.scrollTop / Math.max(1, doc.scrollHeight - doc.clientHeight)) * 100)}%`;
-  });
+    const bar = $('#legalBar', ov); if (bar) bar.style.width = `${Math.min(100, (doc.scrollTop / Math.max(1, doc.scrollHeight - doc.clientHeight)) * 100)}%`;
+    unlock();
+  }, { passive: true });
+  $('#legalToEnd', ov)?.addEventListener('click', () => doc.scrollTo({ top: doc.scrollHeight, behavior: 'smooth' }));
+  $('#termsRow', ov)?.addEventListener('click', (e) => { if ($('#termsCheck', ov)?.disabled) { e.preventDefault(); toast('Primero leé el documento hasta el final', 'danger'); } });
   $('#termsCheck', ov)?.addEventListener('change', (e) => { const b = $('#termsBtn', ov); if (b) b.disabled = !e.target.checked; });
   await loadTermsDoc(ov);
+  requestAnimationFrame(unlock); // documento corto: no hace falta desplazarse
 }
 async function loadTermsDoc(ov = $('#phone > .overlay')) {
   try {
@@ -2251,6 +2271,12 @@ const ACTIONS = {
   // billetera
   'open-topup': () => openTopup('bank'),
   'topup-tab': (el) => openTopup(el.dataset.tab),
+  'women-only': () => {
+    S.womenOnly = !S.womenOnly; S.optionId = null; S.idemKey = null;
+    try { localStorage.setItem('movepy:pasajero:womenOnly', S.womenOnly ? '1' : ''); } catch { /* sin almacenamiento */ }
+    toast(S.womenOnly ? 'Te mostramos solo conductoras' : 'Te mostramos todos los conductores');
+    loadQuote();
+  },
   'quick-amount': (el) => { const i = $('#topAmount'); if (i) { i.value = nf0.format(+el.dataset.v); $$('[data-act="quick-amount"]').forEach((c) => c.classList.toggle('on', c === el)); } },
   'wallet-tab': (el) => { S.walletTab = el.dataset.tab; $$('.wallet-tabs button').forEach((b) => b.classList.toggle('on', b === el)); const l = $('#walletList'); if (l) l.innerHTML = walletList(S.walletTab); },
   // comprobantes y soporte

@@ -6,6 +6,7 @@ export const DRIVER_PROFILE_FIELDS: [column: string, label: string][] = [
   ['avatar_key', 'foto de perfil'],
   ['first_name', 'nombre'],
   ['last_name', 'apellido'],
+  ['gender', 'género (hombre o mujer)'],
   ['document_number', 'número de cédula'],
   ['birth_date', 'fecha de nacimiento'],
   ['address', 'dirección'],

@@ -97,6 +97,8 @@ async function user(p, roles) {
              WHERE user_id = $1`,
       [u.id, `demo/avatars/${digits}.jpg`, digits.slice(-7), `19${80 + (Number(digits.slice(-2)) % 20)}-0${1 + (Number(digits.slice(-1)) % 9)}-15`,
         'Av. Mariscal López 1500', 'Asunción', 'Contacto de emergencia', '+595981000999']);
+    // Conductoras demo (Elena, Lucía) para probar el filtro "Solo conductoras".
+    await q(`UPDATE user_profiles SET gender = COALESCE(gender, $2) WHERE user_id = $1`, [u.id, ['Elena', 'Lucía', 'Laura', 'Carmen', 'Valeria', 'Sofía', 'Ana'].includes(p.first) ? 'mujer' : 'hombre']);
   }
   return u.id;
 }
