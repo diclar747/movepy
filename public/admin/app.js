@@ -9,6 +9,10 @@ import {
 // Íconos adicionales del panel (mismo estilo de trazo que los compartidos)
 // ---------------------------------------------------------------------------
 const EXTRA = {
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/><path d="M15.5 10l-2 2 2 2"/>',
+  'sidebar-open': '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/><path d="M13.5 10l2 2-2 2"/>',
+  command: '<path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/>',
+  'corner-down-left': '<path d="M9 10l-5 5 5 5"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/>',
   bell: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
   steering: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 14.5V21M9.6 11.3L3.4 9.6M14.4 11.3l6.2-1.7"/>',
   'trend-up': '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
@@ -310,21 +314,27 @@ function renderShell() {
   const role = isAdmin() ? 'Super Admin' : 'Operador';
   app.innerHTML = `
   <div class="adm" id="adm">
-    <aside class="adm-side">
-      <a class="brand" href="#/dashboard">${logo(38, true)}<div><b>MovePy</b><small>Super Admin</small></div></a>
+    <aside class="adm-side" aria-label="Menú principal">
+      <div class="side-head">
+        <a class="brand" href="#/dashboard">${logo(38, true)}<div><b>MovePy</b><small>Super Admin</small></div></a>
+        <button class="side-toggle" id="side-toggle" type="button" aria-label="Minimizar menú" title="Minimizar menú  [">${ic('sidebar', 18)}</button>
+      </div>
+      <button class="side-jump" id="side-jump" type="button" data-label="Ir a… (Ctrl K)">${ic('search', 16)}<span class="lbl">Ir a…</span><kbd class="lbl">Ctrl K</kbd></button>
       <nav>${NAV.map((g) => `<div class="nav-group"><span>${g.group}</span>${g.items.filter((it) => !it.adminOnly || isAdmin()).map((it) => `
-        <a class="nav-item" href="#/${it.id}" data-nav="${it.id}" title="${it.label}">${ic(it.icon, 19)}<span class="lbl">${it.label}</span>${it.count ? `<span class="count ${it.tone}" data-count="${it.count}" hidden></span>` : ''}</a>`).join('')}</div>`).join('')}</nav>
+        <a class="nav-item" href="#/${it.id}" data-nav="${it.id}" data-label="${it.label}" aria-label="${it.label}">${ic(it.icon, 19)}<span class="lbl">${it.label}</span>${it.count ? `<span class="count ${it.tone}" data-count="${it.count}" hidden></span>` : ''}</a>`).join('')}</div>`).join('')}</nav>
       <div class="side-foot">
         <div class="side-card"><div class="row"><span class="live-dot off" id="side-live"></span> <span id="side-live-t">Conectando…</span></div><p>Alertas, recargas, retiros y reclamos llegan en tiempo real.</p></div>
-        <a class="nav-item logout" href="#" id="side-logout" title="Salir">${ic('logout', 19)}<span class="lbl">Salir</span></a>
+        <a class="nav-item logout" href="#" id="side-logout" data-label="Salir" aria-label="Salir">${ic('logout', 19)}<span class="lbl">Salir</span></a>
       </div>
     </aside>
     <div class="scrim" id="scrim"></div>
+    <div class="side-tip" id="side-tip" role="tooltip" hidden></div>
     <div class="adm-main">
       <header class="adm-top" id="top">
         <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menú">${ic('menu', 20)}</button>
         <div class="ttl"><div class="crumb" id="crumb"></div><h1 id="title"></h1></div>
         <label class="search">${ic('search', 17)}<input id="q" placeholder="Buscar en esta sección…" autocomplete="off"><kbd>/</kbd></label>
+        <button class="icon-btn jump-btn" id="jump-btn" title="Ir a una sección (Ctrl K)" aria-label="Ir a una sección">${ic('command', 17)}</button>
         <div class="top-actions">
           <span class="live-pill off" id="live-pill"><span class="live-dot"></span><span>Sin conexión</span></span>
           <button class="icon-btn" id="refresh-btn" title="Actualizar">${ic('refresh', 18)}</button>
@@ -337,7 +347,13 @@ function renderShell() {
     </div>
   </div>`;
   $('#side-logout').onclick = (e) => { e.preventDefault(); logout(); };
-  $('#menu-btn').onclick = () => $('#adm').classList.toggle('nav-open');
+  // Menú: en celular abre el cajón; en pantallas grandes lo minimiza o expande.
+  $('#menu-btn').onclick = () => (isMobileNav() ? $('#adm').classList.toggle('nav-open') : setSideMini(!$('#adm').classList.contains('side-mini')));
+  $('#side-toggle').onclick = () => setSideMini(!$('#adm').classList.contains('side-mini'));
+  $('#side-jump').onclick = openJump;
+  $('#jump-btn').onclick = openJump;
+  setSideMini(sideMiniPref(), false);
+  bindSideTips();
   $('#scrim').onclick = () => $('#adm').classList.remove('nav-open');
   $('#bell').onclick = (e) => { e.stopPropagation(); toggleFeed(); };
   $('#refresh-btn').onclick = async (e) => { const b = e.currentTarget; b.classList.add('spinning'); await Promise.all([refreshCounters(), loadUsers()]); route(true); setTimeout(() => b.classList.remove('spinning'), 500); };
@@ -345,6 +361,92 @@ function renderShell() {
   $('#q').oninput = applySearch;
   window.addEventListener('scroll', onScroll, { passive: true });
 }
+// ---------- menú lateral minimizable ----------
+const SIDE_KEY = 'movepy:admin:side';
+const isMobileNav = () => matchMedia('(max-width: 760px)').matches;
+/** Preferencia guardada; sin preferencia, mini en pantallas medianas. */
+function sideMiniPref() {
+  try { const v = localStorage.getItem(SIDE_KEY); if (v) return v === 'mini'; } catch { /* sin almacenamiento */ }
+  return innerWidth <= 1180;
+}
+function setSideMini(on, remember = true) {
+  const adm = $('#adm'); if (!adm) return;
+  adm.classList.toggle('side-mini', on);
+  const t = $('#side-toggle');
+  if (t) { t.innerHTML = ic(on ? 'sidebar-open' : 'sidebar', 18); t.setAttribute('aria-label', on ? 'Expandir menú' : 'Minimizar menú'); t.title = `${on ? 'Expandir' : 'Minimizar'} menú  [`; }
+  $('#side-tip')?.setAttribute('hidden', '');
+  if (remember) { try { localStorage.setItem(SIDE_KEY, on ? 'mini' : 'full'); } catch { /* sin almacenamiento */ } }
+}
+/** Etiquetas flotantes de los íconos cuando el menú está minimizado. */
+function bindSideTips() {
+  const side = $('.adm-side'), tip = $('#side-tip');
+  if (!side || !tip) return;
+  const show = (el) => {
+    if (!$('#adm')?.classList.contains('side-mini') || isMobileNav()) return;
+    const r = el.getBoundingClientRect();
+    const count = el.querySelector('.count:not([hidden])')?.textContent;
+    tip.innerHTML = `${esc(el.dataset.label)}${count ? ` <b>${esc(count)}</b>` : ''}`;
+    tip.style.top = `${r.top + r.height / 2}px`; tip.style.left = `${r.right + 12}px`;
+    tip.hidden = false;
+  };
+  side.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-label]'); if (el) show(el); });
+  side.addEventListener('focusin', (e) => { const el = e.target.closest('[data-label]'); if (el) show(el); });
+  side.addEventListener('mouseleave', () => { tip.hidden = true; });
+  side.addEventListener('focusout', () => { tip.hidden = true; });
+  side.addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+  window.addEventListener('resize', () => { tip.hidden = true; }, { passive: true });
+}
+
+// ---------- "Ir a…" (Ctrl K): salto rápido a cualquier sección ----------
+function jumpItems() {
+  const items = [];
+  for (const g of NAV) for (const it of g.items) if (!it.adminOnly || isAdmin()) items.push({ id: it.id, label: it.label, icon: it.icon, group: g.group, crumb: ROUTES[it.id]?.crumb || '', count: it.count, tone: it.tone });
+  return items;
+}
+function openJump() {
+  if ($('.jump-scrim')) return;
+  closePopovers();
+  $('#side-tip')?.setAttribute('hidden', '');
+  const all = jumpItems();
+  const wrap = document.createElement('div');
+  wrap.className = 'jump-scrim';
+  wrap.innerHTML = `<div class="jump" role="dialog" aria-modal="true" aria-label="Ir a una sección">
+    <label class="jump-input">${ic('search', 18)}<input id="jumpQ" placeholder="Ir a una sección…  conductores, recargas, retiros…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></label>
+    <div class="jump-list" id="jumpList" role="listbox"></div>
+    <div class="jump-foot"><span><kbd>↑</kbd><kbd>↓</kbd> moverse</span><span><kbd>↵</kbd> abrir</span><span><kbd>[</kbd> minimizar menú</span></div>
+  </div>`;
+  document.body.append(wrap);
+  requestAnimationFrame(() => wrap.classList.add('in'));
+  const q = wrap.querySelector('#jumpQ'), list = wrap.querySelector('#jumpList');
+  let sel = 0, shown = all;
+  const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const draw = () => {
+    const t = norm(q.value.trim());
+    shown = t ? all.filter((it) => norm(`${it.label} ${it.group} ${it.crumb}`).includes(t)) : all;
+    sel = Math.min(sel, Math.max(0, shown.length - 1));
+    list.innerHTML = shown.length ? shown.map((it, i) => {
+      const n = it.count ? S.counts?.[it.count] : 0;
+      return `<a class="jump-item ${i === sel ? 'on' : ''}" href="#/${it.id}" role="option" aria-selected="${i === sel}" data-i="${i}">
+        <span class="jump-ic">${ic(it.icon, 18)}</span><span class="grow"><b>${esc(it.label)}</b><small>${esc(it.crumb)}</small></span>
+        ${n ? `<span class="count ${esc(it.tone || 'warn')}">${n}</span>` : ''}<span class="jump-enter">${ic('corner-down-left', 15)}</span></a>`;
+    }).join('') : `<div class="jump-empty">Sin coincidencias para “${esc(q.value)}”</div>`;
+    list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+  };
+  const close = () => { wrap.classList.remove('in'); setTimeout(() => wrap.remove(), 160); };
+  q.addEventListener('input', () => { sel = 0; draw(); });
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, shown.length - 1); draw(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); draw(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const it = shown[sel]; if (it) { close(); location.hash = `#/${it.id}`; } }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  list.addEventListener('mousemove', (e) => { const a = e.target.closest('.jump-item'); if (a && +a.dataset.i !== sel) { sel = +a.dataset.i; draw(); } });
+  list.addEventListener('click', () => close());
+  wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) close(); });
+  draw();
+  setTimeout(() => q.focus(), 20);
+}
+
 function onScroll() { $('#top')?.classList.toggle('scrolled', window.scrollY > 4); }
 
 function closePopovers() { $$('.menu').forEach((m) => m.remove()); }
@@ -444,6 +546,7 @@ function route(force = false) {
   document.title = `${r.title} · MovePy Admin`;
   $$('.nav-item[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === id));
   $('#adm')?.classList.remove('nav-open');
+  $('#side-tip')?.setAttribute('hidden', '');
   if (!sameSection) { $('#q').value = ''; window.scrollTo({ top: 0 }); }
   const view = $('#view');
   if (!sameSection || !force) { view.classList.remove('enter'); void view.offsetWidth; view.classList.add('enter'); }
@@ -453,7 +556,10 @@ function route(force = false) {
 const go = (hash) => { if (location.hash !== hash) location.hash = hash; else route(true); };
 window.addEventListener('hashchange', () => route());
 document.addEventListener('keydown', (e) => {
-  if (e.key === '/' && !/input|textarea|select/i.test(document.activeElement?.tagName)) { e.preventDefault(); $('#q')?.focus(); }
+  const typing = /input|textarea|select/i.test(document.activeElement?.tagName);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && $('#adm')) { e.preventDefault(); openJump(); return; }
+  if (e.key === '[' && !typing && $('#adm') && !isMobileNav()) { e.preventDefault(); setSideMini(!$('#adm').classList.contains('side-mini')); return; }
+  if (e.key === '/' && !typing) { e.preventDefault(); $('#q')?.focus(); }
   if (e.key === 'Escape') closePopovers();
 });
 

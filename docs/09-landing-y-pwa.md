@@ -62,3 +62,8 @@ La landing y la página de Términos muestran un botón flotante de WhatsApp (ab
 - Autocompletado con **2.145 ciudades, localidades y barrios** de todo Paraguay (`data/localidades-py.json`, generado con `node scripts/build-localities.mjs` desde OpenStreetMap) más el catálogo de lugares y la búsqueda de calles de OpenStreetMap (Photon) o Google si hay clave. Orden: nombre que empieza igual, ciudades antes que barrios, lo más cercano primero.
 - Al elegir un resultado se abre el mapa centrado ahí (ciudad 14, barrio 15, lugar 17) para mover el pin al punto exacto y confirmar.
 - Todos los mapas tienen el selector **Mapa / Satélite**: OpenStreetMap con nombres de calles, o imágenes Esri World Imagery con las capas de referencia de calles (World Transportation) y lugares (World Boundaries and Places). La elección se recuerda en `movepy:maplayer`. Para tráfico alto en producción conviene una cuenta de Esri/ArcGIS o Google Maps con contrato.
+
+## Panel admin
+- Menú lateral **minimizable**: botón junto al logo, botón ☰ de la barra superior o tecla `[`. Minimizado muestra solo íconos con etiqueta flotante (incluye el número de pendientes). La elección se recuerda en `movepy:admin:side`; sin elección, en pantallas de hasta 1180 px arranca minimizado. En celular el menú es un cajón completo.
+- **Ir a…** (`Ctrl K` / `⌘ K`, o el botón del menú y de la barra): buscador para saltar a cualquier sección con teclado, con los pendientes de cada una.
+- Títulos y cifras en Bricolage Grotesque; texto en Inter.
