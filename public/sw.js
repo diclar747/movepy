@@ -1,6 +1,6 @@
 // Service worker de MovePy (scope "/"): PWA instalable y offline para pasajero, conductor y admin,
 // más notificaciones push (Web Push / VAPID).
-const VERSION = 'movepy-v15';
+const VERSION = 'movepy-v16';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -106,7 +106,8 @@ self.addEventListener('push', (event) => {
     const appTabs = tabs.filter((c) => new URL(c.url).pathname.startsWith(`/${app === 'pasajero' ? 'pasajero' : app}/`));
     appTabs.forEach((c) => c.postMessage({ type: 'movepy:push', tag: data.tag || null, url: data.url || '/' }));
     // Si la app está en pantalla, ella misma muestra la solicitud (con sonido): no se duplica el aviso.
-    if (appTabs.some((c) => c.visibilityState === 'visible' && c.focused)) return;
+    // (La prueba de "Probar notificación" se muestra siempre.)
+    if (data.tag !== 'test' && appTabs.some((c) => c.visibilityState === 'visible' && c.focused)) return;
     await self.registration.showNotification(data.title || 'MovePy', {
       body: data.body || '',
       tag: data.tag || undefined,

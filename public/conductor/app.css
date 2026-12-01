@@ -144,7 +144,7 @@
 .dv-ring.urgent { animation: dv-throb .9s ease-in-out infinite; }
 @keyframes dv-throb { 50% { transform: scale(1.06); } }
 .dv-ring-n { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
-.dv-ring-n b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dv-ring-n b { font-size: 24px; letter-spacing: -.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
 .dv-ring-n span { font-size: 10.5px; font-weight: 600; opacity: .8; margin-top: 2px; }
 .dv-offer-body { padding: 16px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; overflow: auto; }
 .dv-pax-row { display: flex; align-items: center; gap: 12px; }
@@ -447,6 +447,9 @@
 .dv-push-banner > svg { color: var(--brand-600); flex: none; }
 .dv-x { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; padding: 4px; display: grid; place-items: center; }
 .dv-push-card { display: flex; align-items: center; gap: 12px; padding: 14px; }
+.dv-push-help { padding: 12px 14px; }
+.dv-push-help summary { cursor: pointer; font-size: 14px; }
+.dv-push-help ol { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.45; }
 .dv-push-card.granted .icon-tile { background: var(--success-50); color: var(--success); }
 .dv-push-card.denied .icon-tile, .dv-push-card.unsupported .icon-tile { background: var(--surface-2); color: var(--ink-3); }
 

@@ -178,6 +178,7 @@ export class DriversController {
     return {
       ...driver, profile, stats, vehicles, documents, location: location ?? null, pendingOffer: pendingOffer ?? null, activeTrip: activeTrip ?? null,
       pushReady: await this.pushReady(user.id), serverTime: new Date().toISOString(),
+      offerTtlS: await this.settings.num('offer_ttl_s', 300),
     };
   }
 

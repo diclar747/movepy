@@ -32,7 +32,8 @@ export class NotificationsService implements OnModuleInit {
   onModuleInit() {
     const { VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: priv, VAPID_SUBJECT: subject } = process.env;
     if (!pub || !priv) { this.logger.warn('Push desactivado: faltan VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY'); return; }
-    webpush.setVapidDetails(subject || 'mailto:soporte@movepy.local', pub, priv);
+    // El "subject" va firmado en cada envío: Apple y algunos servicios rechazan dominios inválidos (.local).
+    webpush.setVapidDetails(subject || process.env.SITE_URL || 'https://movepy.cd.com.py', pub, priv);
     this.enabled = true;
   }
 
@@ -51,17 +52,25 @@ export class NotificationsService implements OnModuleInit {
   }
 
   /** Guarda y envía. Nunca lanza: una notificación fallida no puede romper un flujo de negocio. */
-  async notify(userId: string, msg: PushMessage) {
+  async notify(userId: string, msg: PushMessage): Promise<PushResult[]> {
     try {
       await this.db.pool.query(
         `INSERT INTO notifications(user_id, channel, title, body, url, payload, sent_at) VALUES ($1,'push',$2,$3,$4,$5, now())`,
         [userId, msg.title, msg.body, msg.url ?? null, JSON.stringify({ tag: msg.tag ?? null })],
       );
-      if (!this.enabled) return;
-      const subs = await this.db.many('SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1', [userId]);
-      await Promise.all(subs.map((s) => this.send(s, msg)));
+      if (!this.enabled) { this.logger.warn(`"${msg.title}" sin enviar: push desactivado (faltan claves VAPID)`); return []; }
+      const subs = await this.db.many('SELECT id, endpoint, p256dh, auth, app FROM push_subscriptions WHERE user_id = $1', [userId]);
+      const results = await Promise.all(subs.map((s) => this.send(s, msg)));
+      // Registro de cada envío (sin datos personales): permite ver en los registros del servidor si el aviso salió.
+      const ok = results.filter((r) => r.ok).length;
+      const detail = results.map((r) => `${r.app ?? '?'}@${r.service}:${r.ok ? r.status : `ERROR ${r.status ?? ''} ${r.error ?? ''}`.trim()}`).join(', ');
+      const line = `"${msg.title}" → usuario ${userId.slice(0, 8)}: ${subs.length ? `${ok}/${subs.length} entregadas al servicio de push (${detail})` : 'sin dispositivos registrados'}`;
+      // Advertencia si falló un envío, o si un aviso crítico (solicitud de viaje, SOS) no tenía a quién llegar.
+      if ((subs.length && ok < subs.length) || (!subs.length && msg.requireInteraction)) this.logger.warn(line); else this.logger.log(line);
+      return results;
     } catch (e) {
       this.logger.warn(`notify ${userId}: ${(e as Error).message}`);
+      return [];
     }
   }
 
@@ -72,21 +81,34 @@ export class NotificationsService implements OnModuleInit {
     await Promise.all(staff.map((s) => this.notify(s.user_id, msg)));
   }
 
-  private async send(s: { id: string; endpoint: string; p256dh: string; auth: string }, msg: PushMessage) {
+  private async send(s: { id: string; endpoint: string; p256dh: string; auth: string; app?: string | null }, msg: PushMessage): Promise<PushResult> {
+    const service = pushService(s.endpoint);
     try {
-      await webpush.sendNotification(
+      const res = await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify({ title: msg.title, body: msg.body, url: msg.url ?? '/', tag: msg.tag, requireInteraction: !!msg.requireInteraction, expiresAt: msg.expiresAt ?? null }),
         // urgency high: el servicio de push (FCM en Android) lo entrega al instante aunque el teléfono esté en reposo.
         { TTL: Math.max(5, Math.round(msg.ttlS ?? 300)), urgency: msg.requireInteraction ? 'high' : 'normal' },
       );
       await this.db.pool.query('UPDATE push_subscriptions SET last_success_at = now() WHERE id = $1', [s.id]);
+      return { ok: true, status: res?.statusCode, service, app: s.app };
     } catch (e: any) {
       // 404/410: el navegador revocó la suscripción.
       if (e?.statusCode === 404 || e?.statusCode === 410) await this.db.pool.query('DELETE FROM push_subscriptions WHERE id = $1', [s.id]);
-      else this.logger.warn(`push ${e?.statusCode ?? ''} ${e?.body ?? e?.message ?? e}`);
+      const error = String(e?.body || e?.message || e).replace(/\s+/g, ' ').slice(0, 160);
+      return { ok: false, status: e?.statusCode, error, service, app: s.app, removed: e?.statusCode === 404 || e?.statusCode === 410 };
     }
   }
+}
+
+export interface PushResult { ok: boolean; status?: number; error?: string; service: string; app?: string | null; removed?: boolean }
+
+/** Servicio de push del navegador (para diagnóstico): FCM = Chrome/Android, Apple = Safari/iPhone. */
+function pushService(endpoint: string) {
+  try {
+    const h = new URL(endpoint).hostname;
+    return h.includes('googleapis') ? 'fcm' : h.includes('push.apple') ? 'apple' : h.includes('mozilla') ? 'mozilla' : h.includes('notify.windows') ? 'windows' : h;
+  } catch { return 'desconocido'; }
 }
 
 const gs = (n: unknown) => `₲ ${new Intl.NumberFormat('es-PY').format(Math.round(Number(n) || 0))}`;
@@ -95,10 +117,11 @@ const gs = (n: unknown) => `₲ ${new Intl.NumberFormat('es-PY').format(Math.rou
 export const PUSH_FOR_EVENT: Record<string, (d: any) => PushMessage | null> = {
   // Oferta al conductor: el aviso vive lo mismo que la oferta (no tiene sentido entregarlo después).
   'booking.offered': (d) => {
-    const leftS = d.expiresAt ? Math.round((new Date(d.expiresAt).getTime() - Date.now()) / 1000) : Number(d.offerTtlS) || 30;
+    const leftS = d.expiresAt ? Math.round((new Date(d.expiresAt).getTime() - Date.now()) / 1000) : Number(d.offerTtlS) || 300;
     const km = Number(d.distanceM) > 0 ? ` · viaje de ${(Number(d.distanceM) / 1000).toFixed(1).replace('.', ',')} km` : '';
+    const plazo = leftS >= 90 ? `${Math.round(leftS / 60)} min` : `${Math.max(leftS, 1)} s`;
     return {
-      title: '🚗 Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'} · ${gs(d.fare)}${km}. Tocá para ver y aceptar (${Math.max(leftS, 1)} s).`,
+      title: '🚗 Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'} · ${gs(d.fare)}${km}. Tocá para ver y aceptar (tenés ${plazo}).`,
       url: '/conductor/', tag: `offer-${d.bookingId}`, requireInteraction: true, ttlS: leftS, expiresAt: d.expiresAt,
     };
   },

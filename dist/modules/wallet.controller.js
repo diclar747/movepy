@@ -166,6 +166,13 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], UnsubscribeDto.prototype, "endpoint", void 0);
+class PushTestDto {
+}
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['pasajero', 'conductor', 'admin']),
+    __metadata("design:type", String)
+], PushTestDto.prototype, "app", void 0);
 let PushController = class PushController {
     constructor(notifications, db) {
         this.notifications = notifications;
@@ -180,10 +187,16 @@ let PushController = class PushController {
         await this.notifications.unsubscribe(user.id, dto.endpoint);
         return { subscribed: false };
     }
-    async test(user) {
-        await this.notifications.notify(user.id, { title: 'MovePy', body: '¡Las notificaciones están activas! 🎉', url: '/', tag: 'test' });
-        const n = await this.db.one('SELECT count(*)::int AS n FROM push_subscriptions WHERE user_id = $1', [user.id]);
-        return { sent: true, devices: n.n };
+    async test(user, dto) {
+        const app = dto?.app ?? 'pasajero';
+        const results = await this.notifications.notify(user.id, {
+            title: '🔔 Prueba de MovePy', body: '¡Las notificaciones funcionan! Así te vamos a avisar de cada solicitud.',
+            url: `/${app}/`, tag: 'test', requireInteraction: app === 'conductor', ttlS: 120,
+        });
+        return {
+            sent: true, devices: results.length, delivered: results.filter((r) => r.ok).length,
+            results: results.map((r) => ({ ok: r.ok, status: r.status ?? null, service: r.service, app: r.app ?? null, error: r.ok ? null : r.error ?? null, removed: !!r.removed })),
+        };
     }
     inbox(user) {
         return this.db.many(`SELECT id, title, body, url, created_at, read_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50`, [user.id]);
@@ -224,8 +237,9 @@ __decorate([
     (0, common_1.Post)('test'),
     (0, common_1.HttpCode)(200),
     __param(0, (0, auth_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [Object, PushTestDto]),
     __metadata("design:returntype", Promise)
 ], PushController.prototype, "test", null);
 __decorate([

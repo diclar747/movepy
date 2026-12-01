@@ -636,7 +636,7 @@ function tripFromMe(at) {
 }
 function offerFromMe(po, skew = 0) {
   return {
-    bookingId: po.booking_id, fare: Number(po.fare), expiresAt: po.expires_at, ttl: Number(po.ttl_s) || 30, skew,
+    bookingId: po.booking_id, fare: Number(po.fare), expiresAt: po.expires_at, ttl: Number(po.ttl_s) || S.me?.offerTtlS || 300, skew,
     pickup: pt(po.pickup_lat, po.pickup_lng), destination: pt(po.dest_lat, po.dest_lng),
     distanceM: Number(po.distance_m) || 0, durationS: Number(po.duration_s) || 0, passenger: po.passenger_first_name || null,
   };
@@ -850,7 +850,7 @@ function onEvent(ev, d = {}) {
       if (S.trip) return;
       const serverNow = d.serverTime ? new Date(d.serverTime).getTime() : Date.now();
       showOffer({
-        bookingId: d.bookingId, fare: Number(d.fare), expiresAt: d.expiresAt, ttl: Number(d.offerTtlS) || 30, skew: serverNow - Date.now(),
+        bookingId: d.bookingId, fare: Number(d.fare), expiresAt: d.expiresAt, ttl: Number(d.offerTtlS) || 300, skew: serverNow - Date.now(),
         pickup: pt(d.pickup.lat, d.pickup.lng), destination: pt(d.destination.lat, d.destination.lng),
         distanceM: Number(d.distanceM) || 0, durationS: Number(d.durationS) || 0, passenger: d.passengerFirstName || null,
       });
@@ -1108,7 +1108,7 @@ function idleSheetHtml() {
     return `<div class="sheet dv-idle">${pushBannerHtml()}${profileBannerHtml()}
       <div class="dv-idle-head">
         <div class="dv-idle-art">${vehicleIcon(v.category, 26)}</div>
-        <div class="grow"><h3>¿Listo para manejar, ${esc(firstName())}?</h3><p class="small muted">Conectate y empezá a recibir viajes. Tenés 30 s para responder cada solicitud.</p></div>
+        <div class="grow"><h3>¿Listo para manejar, ${esc(firstName())}?</h3><p class="small muted">Conectate y empezá a recibir viajes. Tenés ${offerTtlText()} para responder cada solicitud.</p></div>
       </div>
       <button class="btn primary lg block dv-go" id="goOnline" type="button" ${S.toggling ? 'disabled' : ''}>${S.toggling ? '<span class="spinner dv-spin"></span>' : `${icon('power', 20)} Conectarme`}</button>
       <div class="dv-idle-meta">${vehChip}${gpsChip}</div>
@@ -1218,7 +1218,7 @@ function renderOffer() {
           </div>
           <div class="dv-ring" id="ring">
             <svg viewBox="0 0 72 72" aria-hidden="true"><circle class="trk" cx="36" cy="36" r="30"/><circle class="bar" id="ringBar" cx="36" cy="36" r="30" stroke-dasharray="${RING_C.toFixed(2)}" stroke-dashoffset="0"/></svg>
-            <div class="dv-ring-n"><b id="ringN">${o.ttl}</b><span>seg</span></div>
+            <div class="dv-ring-n"><b id="ringN">${ringText(o.ttl)}</b><span id="ringU">${o.ttl >= 60 ? 'min' : 'seg'}</span></div>
           </div>
         </div>
         <div class="dv-offer-body">
@@ -1250,13 +1250,23 @@ function routeHtml(from, to, active = null) {
     <div class="dv-route-row ${active === 'dest' ? 'active' : ''}"><i class="dv-dot dest"></i><div class="grow"><span class="dv-route-l">Destino</span><b>${esc(to.title)}</b><em>${esc(to.sub)}</em></div></div>
   </div>`;
 }
+/** Cuenta regresiva de la oferta: 4:59 (minutos) o 45 (segundos). */
+function ringText(sec) {
+  const s = Math.ceil(sec);
+  return s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : String(s);
+}
+function offerTtlText() {
+  const s = Number(S.me?.offerTtlS) || 300;
+  return s >= 60 ? `${+(s / 60).toFixed(1)} min` : `${s} s`;
+}
 function tickOffer() {
   const o = S.offer; if (!o) return;
   const left = Math.max(0, (new Date(o.expiresAt).getTime() - (Date.now() + (o.skew || 0))) / 1000);
   const shown = Math.min(o.ttl, left);
   const bar = $('#ringBar'); const n = $('#ringN'); const ring = $('#ring');
   if (bar) bar.style.strokeDashoffset = String(RING_C * (1 - shown / o.ttl));
-  if (n) n.textContent = String(Math.ceil(shown));
+  if (n) n.textContent = ringText(shown);
+  const u = $('#ringU'); if (u) u.textContent = shown >= 60 ? 'min' : 'seg';
   ring?.classList.toggle('urgent', shown <= 10);
   if (left <= 0) {
     clearOffer();
@@ -2450,8 +2460,16 @@ function renderProfile() {
       <div class="card dv-push-card ${ps.p}">
         <div class="icon-tile">${icon('bell', 20)}</div>
         <div class="grow"><div class="strong">Notificaciones push</div><div class="xs muted">${esc(ps.label)}${ps.p === 'granted' ? ' · te avisamos de cada solicitud' : ps.p === 'denied' ? ' · habilitalas desde la configuración del navegador' : ps.p === 'unsupported' ? ' · usá la bandeja de notificaciones' : ''}</div></div>
-        ${ps.p === 'default' ? '<button class="btn sm primary" id="pPush" type="button">Activar</button>' : '<button class="btn sm soft" id="pTest" type="button">Probar</button>'}
+        ${ps.p === 'default' || (ps.p === 'granted' && S.pushReady === false) ? '<button class="btn sm primary" id="pPush" type="button">Activar</button>' : ps.p === 'granted' ? '<button class="btn sm soft" id="pTest" type="button">Probar</button>' : ''}
       </div>
+      ${ps.p === 'granted' ? `<details class="card dv-push-help"><summary class="strong">¿No aparece arriba en la pantalla?</summary>
+        <ol class="small muted">
+          <li>Tocá <b>Probar</b>: si llega a la barra pero no se ve arriba, es un ajuste del teléfono.</li>
+          <li>Ajustes → Apps → <b>MovePy Conductor</b> (o <b>Chrome</b> si la usás desde el navegador) → Notificaciones: activá <b>Notificaciones flotantes</b>, <b>Pantalla de bloqueo</b> y el sonido.</li>
+          <li>Xiaomi / Redmi / POCO: en la misma app activá <b>Inicio automático</b> y en Batería elegí <b>Sin restricciones</b>.</li>
+          <li>Samsung: Ajustes → Batería → Límites de uso en segundo plano: sacá Chrome y MovePy de "Apps en suspensión".</li>
+          <li>No uses el modo "No molestar" mientras estés en línea.</li>
+        </ol></details>` : ''}
       <div class="card dv-menu">
         <button class="list-item dv-link" data-go="datos" type="button"><div class="icon-tile ${S.user && !miss.length ? 'dv-tile-success' : S.user ? 'dv-tile-warning' : ''}">${icon('user', 19)}</div><div class="grow"><div class="strong">Mis datos</div><div class="xs ${S.user && !miss.length ? 'dv-ok-t' : S.user ? 'dv-warn-t' : 'muted'}">${!S.user ? 'Foto de perfil y datos personales' : miss.length ? `Faltan: ${esc(missingText(miss))}` : 'Completo'}</div></div>${icon('chevron-right', 18)}</button>
         <button class="list-item dv-link" data-go="training" type="button"><div class="icon-tile">${icon('book', 19)}</div><div class="grow"><div class="strong">Capacitación</div><div class="xs muted">${trDone != null ? `${trDone} de ${tr.length} módulos leídos` : 'Buenas prácticas, seguridad y uso de la app'}</div></div>${icon('chevron-right', 18)}</button>
@@ -2474,9 +2492,17 @@ function renderProfile() {
     </div>`;
   $('#pPush')?.addEventListener('click', (e) => activatePush(e.currentTarget));
   $('#pTest')?.addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
-    const r = await api.post('/push/test');
-    toast(r.devices ? `Enviamos una notificación de prueba a ${r.devices} ${r.devices === 1 ? 'dispositivo' : 'dispositivos'}` : 'La prueba quedó en tu bandeja. Este dispositivo no tiene push activas.', r.devices ? 'success' : 'brand');
+    // Primero se vuelve a registrar este teléfono (por si la suscripción cambió) y después se prueba.
+    try { await enablePush(api, 'conductor'); S.pushReady = true; } catch (err) { toast(err.message || 'No pudimos registrar este teléfono', 'danger'); return; }
+    const r = await api.post('/push/test', { app: 'conductor' });
     bumpInbox();
+    if (!r.devices) { S.pushReady = false; renderProfile(); renderHome(); toast('Este teléfono no quedó registrado. Tocá Activar y aceptá el permiso.', 'danger'); return; }
+    if (r.delivered) {
+      toast('Prueba enviada: en unos segundos tiene que aparecer arriba en la pantalla. Si no aparece, mirá "¿No aparece arriba en la pantalla?" más abajo.', 'success');
+      return;
+    }
+    const e = r.results?.find((x) => !x.ok);
+    toast(`El servicio de notificaciones rechazó el envío (${e?.status ?? 'sin respuesta'}). Tocá Probar de nuevo; si sigue, avisá a soporte.`, 'danger');
   }));
   $('#pGps')?.addEventListener('click', () => { setRealGps(!prefs.realGps); renderProfile(); });
   $('#pSim')?.addEventListener('click', () => { prefs.sim = !prefs.sim; savePrefs(); renderProfile(); toast(prefs.sim ? 'Simulación de GPS activada para los viajes' : 'Simulación de GPS desactivada'); });

@@ -746,7 +746,7 @@ const SHEETS = {
     return `<div class="center-block">
       <div class="ring">${ringSvg(b)}<span class="rv" data-until="${esc(b.expires_at)}" data-fmt="s">--</span></div>
       <h3>Buscando a tu conductor<span class="dots" style="margin-left:4px"><i></i><i></i><i></i></span></h3>
-      <p>Le enviamos tu solicitud a ${esc(b.driver_first_name || 'tu conductor')}. Suele responder en segundos.</p></div>
+      <p>Le enviamos tu solicitud a ${esc(b.driver_first_name || 'tu conductor')}. Le llega un aviso aunque tenga el teléfono bloqueado; te avisamos apenas acepte.</p></div>
       ${miniDriver(b)}
       <div class="status-chip success">${icon('check-circle', 16)} Pago confirmado · ${gs(b.fare_amount)} · ${esc(methodLabel(b.payment_method))}</div>
       <button class="btn danger-soft block lg" data-act="cancel-booking">Cancelar solicitud</button>`;
@@ -868,7 +868,7 @@ function tick() {
   const now = Date.now();
   $$('[data-until]').forEach((el) => {
     const left = Math.max(0, Math.round((new Date(el.dataset.until).getTime() - now) / 1000));
-    el.textContent = el.dataset.fmt === 's' ? `${left}s` : mmss(left);
+    el.textContent = el.dataset.fmt === 's' && left < 60 ? `${left}s` : mmss(left);
   });
   $$('[data-ring-until]').forEach((c) => {
     const until = new Date(c.dataset.ringUntil).getTime(), from = c.dataset.ringFrom ? new Date(c.dataset.ringFrom).getTime() : until - 30000;

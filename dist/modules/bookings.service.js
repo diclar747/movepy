@@ -143,7 +143,7 @@ let BookingsService = class BookingsService {
                 return;
             }
             if (b.status === 'payment_pending' && b.in_time && (await this.dispatch.isEligible(b.driver_id, b.vehicle_id, db, b.id))) {
-                const offerTtl = await this.settings.num('offer_ttl_s', 30);
+                const offerTtl = await this.settings.num('offer_ttl_s', 300);
                 const offer = await this.db.one(`UPDATE bookings SET status = 'requested', offered_at = now(), expires_at = now() + ($2 || ' seconds')::interval, updated_at = now()
            WHERE id = $1 RETURNING expires_at`, [b.id, offerTtl], db);
                 const quote = await this.db.one(`SELECT ST_Y(origin::geometry) AS olat, ST_X(origin::geometry) AS olng, ST_Y(destination::geometry) AS dlat, ST_X(destination::geometry) AS dlng,

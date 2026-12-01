@@ -475,7 +475,7 @@ async function main() {
   check('Oferta vencida → reserva expired y pago reembolsado', exView.body.status === 'expired' && exView.body.payment_status === 'refunded', short(exView));
   const lateAcc = await api('POST', `/bookings/${ex.booking.body.id}/accept`, undefined, driver1.accessToken);
   check('Aceptar una oferta vencida → 409', lateAcc.status === 409, short(lateAcc));
-  await api('PUT', '/admin/settings/offer_ttl_s', { value: 30 }, admin.accessToken);
+  await api('PUT', '/admin/settings/offer_ttl_s', { value: 300 }, admin.accessToken);
 
   title('10. Cancelación después de aceptar');
   const qC = await quoteFor(pB);
@@ -555,7 +555,7 @@ async function main() {
     if (i === 0) check('1 solicitud sin responder → sigue en línea', st.body.location?.is_online === true, short(st.body.location));
     else check('2 solicitudes seguidas sin responder → pasa a fuera de línea solo', st.body.location?.is_online === false, short(st.body.location));
   }
-  await api('PUT', '/admin/settings/offer_ttl_s', { value: 30 }, admin.accessToken);
+  await api('PUT', '/admin/settings/offer_ttl_s', { value: 300 }, admin.accessToken);
   await api('DELETE', '/push/subscriptions', { endpoint: pushEndpoint }, driver1.accessToken);
   const reOn = await api('PUT', '/drivers/availability', { online: true, vehicleId: driver1.vehicleId, ...near(0.003, 0.002) }, driver1.accessToken);
   check('Puede volver a conectarse después del fuera de línea automático', reOn.body?.online === true && reOn.body.eligible === true, short(reOn));
@@ -634,7 +634,10 @@ async function main() {
   const subPush = await api('POST', '/push/subscriptions', { subscription: { endpoint: `https://push.invalid/${run}`, keys: { p256dh: 'BCcA8VqwScx', auth: 'abc' } }, app: 'pasajero' }, pA.accessToken);
   const testPush = await api('POST', '/push/test', undefined, pA.accessToken);
   const inbox = await api('GET', '/push/inbox', undefined, pA.accessToken);
-  check('Suscripción push, envío de prueba y bandeja', subPush.status === 200 && testPush.body?.sent && inbox.body?.some((n) => n.title === 'MovePy'), `${short(subPush)} | ${short(testPush)}`);
+  check('Suscripción push, envío de prueba y bandeja', subPush.status === 200 && testPush.body?.sent && inbox.body?.some((n) => /Prueba de MovePy/.test(n.title)), `${short(subPush)} | ${short(testPush)}`);
+  check('La prueba informa el resultado por dispositivo (diagnóstico)', testPush.body?.devices >= 1 && Array.isArray(testPush.body.results) && testPush.body.results.every((r) => 'ok' in r && r.service), short(testPush));
+  const testDrv = await api('POST', '/push/test', { app: 'conductor' }, driver1.accessToken);
+  check('Prueba desde la app del conductor (sin dispositivos → devices=0)', testDrv.status === 200 && testDrv.body.devices === 0, short(testDrv));
   check('Las notificaciones del viaje quedan en la bandeja', inbox.body?.some((n) => /conductor|Viaje/.test(n.title)), inbox.body?.map((n) => n.title));
   const tk = await api('POST', '/support/tickets', { category: 'viaje', subject: 'Olvidé un paraguas', message: 'Lo dejé en el asiento de atrás', tripId }, pA.accessToken);
   check('Pasajero abre un reclamo sobre su viaje', tk.status === 201 && /^MP-/.test(tk.body.reference), short(tk));

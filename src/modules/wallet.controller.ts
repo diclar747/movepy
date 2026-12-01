@@ -80,6 +80,7 @@ class SubscribeDto {
   @IsOptional() @IsIn(['pasajero', 'conductor', 'admin']) app?: string;
 }
 class UnsubscribeDto { @IsString() endpoint!: string }
+class PushTestDto { @IsOptional() @IsIn(['pasajero', 'conductor', 'admin']) app?: string }
 
 @Controller('push')
 export class PushController {
@@ -100,12 +101,21 @@ export class PushController {
     return { subscribed: false };
   }
 
-  /** Envía una notificación de prueba al usuario (botón "Probar notificación"). */
+  /**
+   * Notificación de prueba (botón "Probar"): misma prioridad alta que una solicitud de viaje, y devuelve el
+   * resultado por dispositivo para diagnosticar (sin dispositivos / rechazada por el servicio / entregada).
+   */
   @Post('test') @HttpCode(200)
-  async test(@CurrentUser() user: AuthUser) {
-    await this.notifications.notify(user.id, { title: 'MovePy', body: '¡Las notificaciones están activas! 🎉', url: '/', tag: 'test' });
-    const n = await this.db.one('SELECT count(*)::int AS n FROM push_subscriptions WHERE user_id = $1', [user.id]);
-    return { sent: true, devices: n.n };
+  async test(@CurrentUser() user: AuthUser, @Body() dto: PushTestDto) {
+    const app = dto?.app ?? 'pasajero';
+    const results = await this.notifications.notify(user.id, {
+      title: '🔔 Prueba de MovePy', body: '¡Las notificaciones funcionan! Así te vamos a avisar de cada solicitud.',
+      url: `/${app}/`, tag: 'test', requireInteraction: app === 'conductor', ttlS: 120,
+    });
+    return {
+      sent: true, devices: results.length, delivered: results.filter((r) => r.ok).length,
+      results: results.map((r) => ({ ok: r.ok, status: r.status ?? null, service: r.service, app: r.app ?? null, error: r.ok ? null : r.error ?? null, removed: !!r.removed })),
+    };
   }
 
   /** Bandeja de notificaciones (también sirve cuando el push no está disponible). */
