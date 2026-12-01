@@ -174,11 +174,8 @@ function renderEmailStep(error = '', email = '') {
       ${pwField('password', 'Contraseña')}
       <button class="btn primary lg block" type="submit" id="email-go">Ingresar ${ic('arrow-right', 18)}</button>
     </form>
-    <div class="or">o</div>
-    <button class="alt-login" id="to-phone" type="button">${ic('chat', 18)}<span class="grow"><b>Ingresar con código por WhatsApp</b><small>Para operadores sin contraseña</small></span>${ic('chevron-right', 18)}</button>
     <p class="legal">Solo cuentas con rol Admin u Operador. Todas las acciones quedan registradas en auditoría.</p>`;
   bindPwToggles(card);
-  $('#to-phone').onclick = () => renderPhoneStep();
   const form = $('#email-form');
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -218,102 +215,6 @@ async function adminLogin(email, password) {
   }
   session.set({ email, accessToken: data.accessToken, refreshToken: data.refreshToken });
   return data;
-}
-
-function renderPhoneStep(error = '', phone = '') {
-  const card = $('#login-card');
-  card.innerHTML = `
-    <button class="back" id="to-email" type="button">${ic('arrow-left', 16)} Ingresar con correo y contraseña</button>
-    <h2>Código por WhatsApp</h2>
-    <p class="lead">Ingresá tu número para recibir un código de acceso por WhatsApp.</p>
-    ${error ? `<div class="error">${ic('alert', 18)}<span>${esc(error)}</span></div>` : ''}
-    <form id="phone-form" class="stack" style="--gap:14px">
-      <label class="field"><span>Número de teléfono</span>
-        <div class="input-group"><div class="addon">+595</div><input class="input" id="phone" inputmode="tel" autocomplete="tel" placeholder="981 000 001" value="${esc(phone)}" required></div>
-      </label>
-      <button class="btn primary lg block" type="submit">Recibir código ${ic('arrow-right', 18)}</button>
-    </form>
-    ${IS_DEMO ? `<div class="or">o</div>
-    <button class="demo-btn" id="demo-btn" type="button">
-      ${avatar(DEMO.admin.name)}
-      <div><div class="t1">Entrar con la cuenta demo</div><div class="t2">${esc(DEMO.admin.name)} (${esc(DEMO.admin.role)})</div></div>
-      <span class="go">${ic('arrow-right', 20)}</span>
-    </button>` : ''}
-    <p class="legal">Solo cuentas con rol Admin u Operador. Todas las acciones quedan registradas en auditoría.</p>`;
-  $('#to-email').onclick = () => renderEmailStep();
-  $('#phone-form').onsubmit = async (e) => {
-    e.preventDefault();
-    const digits = $('#phone').value.replace(/\D/g, '').replace(/^595/, '').replace(/^0/, '');
-    if (digits.length < 8) return renderPhoneStep('Ingresá un número de teléfono válido.', $('#phone').value);
-    await startOtp(`+595${digits}`, e.submitter);
-  };
-  if ($('#demo-btn')) $('#demo-btn').onclick = (e) => startOtp(DEMO.admin.phone, e.currentTarget, true);
-  setTimeout(() => $('#phone')?.focus(), 50);
-}
-
-async function startOtp(phone, btn, auto = false) {
-  const prev = btn.innerHTML; btn.disabled = true;
-  if (btn.classList.contains('btn')) btn.innerHTML = '<span class="spinner"></span> Enviando…';
-  else btn.querySelector('.go').innerHTML = '<span class="spinner"></span>';
-  try {
-    const r = await api.requestOtp(phone);
-    renderOtpStep(phone, r?.devCode, auto);
-  } catch (e) {
-    btn.disabled = false; btn.innerHTML = prev;
-    renderPhoneStep(errMsg(e));
-  }
-}
-
-function renderOtpStep(phone, devCode, auto) {
-  const card = $('#login-card');
-  const pretty = phone.replace(/^\+595(\d{3})(\d{3})(\d+)$/, '+595 $1 $2 $3');
-  card.innerHTML = `
-    <button class="back" id="back">${ic('arrow-left', 16)} Cambiar número</button>
-    <h2>Ingresá el código</h2>
-    <p class="lead">Enviamos un código de 6 dígitos a <b style="color:var(--ink)">${esc(pretty)}</b>.</p>
-    <div id="otp-error"></div>
-    <form id="otp-form" class="stack" style="--gap:18px">
-      <div class="otp">${Array.from({ length: 6 }, (_, i) => `<input inputmode="numeric" maxlength="1" aria-label="Dígito ${i + 1}" data-i="${i}">`).join('')}</div>
-      ${devCode ? `<div class="dev-hint">${ic('sparkles', 16)} Modo desarrollo: código <b class="mono">${esc(devCode)}</b> ${auto ? 'autocompletado' : '— completalo con un clic'}</div>` : ''}
-      <button class="btn primary lg block" type="submit" id="verify">Verificar y entrar</button>
-    </form>`;
-  $('#back').onclick = () => renderPhoneStep('', phone.replace(/^\+595/, ''));
-  const boxes = $$('.otp input');
-  boxes.forEach((b, i) => {
-    b.oninput = () => { b.value = b.value.replace(/\D/g, '').slice(-1); b.classList.toggle('filled', !!b.value); if (b.value && boxes[i + 1]) boxes[i + 1].focus(); if (boxes.every((x) => x.value)) $('#otp-form').requestSubmit(); };
-    b.onkeydown = (e) => { if (e.key === 'Backspace' && !b.value && boxes[i - 1]) boxes[i - 1].focus(); };
-    b.onpaste = (e) => { e.preventDefault(); const t = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6); fill(t); };
-  });
-  const fill = (code) => { [...code].forEach((c, i) => { if (boxes[i]) { boxes[i].value = c; boxes[i].classList.add('filled'); } }); };
-  $('.dev-hint')?.addEventListener('click', () => { fill(devCode); $('#otp-form').requestSubmit(); });
-  let busy = false;
-  $('#otp-form').onsubmit = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    const code = boxes.map((b) => b.value).join('');
-    if (code.length !== 6) return;
-    busy = true;
-    const btn = $('#verify'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Verificando…';
-    try {
-      await api.verifyOtp(phone, code);
-      const me = await api.get('/users/me');
-      if (!me.roles?.some((r) => r === 'admin' || r === 'operator')) {
-        await api.logout();
-        renderPhoneStep('Esta cuenta no tiene permisos de administración. Usá una cuenta Admin u Operador.');
-        return;
-      }
-      S.me = me;
-      boot();
-    } catch (err) {
-      busy = false;
-      btn.disabled = false; btn.innerHTML = 'Verificar y entrar';
-      $('#otp-error').innerHTML = `<div class="error">${ic('alert', 18)}<span>${esc(errMsg(err))}</span></div>`;
-      boxes.forEach((b) => { b.value = ''; b.classList.remove('filled'); }); boxes[0].focus();
-    }
-  };
-  if (devCode && auto) {
-    (async () => { for (let i = 0; i < 6; i++) { await sleep(70); fill(devCode.slice(0, i + 1)); } await sleep(220); $('#otp-form')?.requestSubmit(); })();
-  } else boxes[0].focus();
 }
 
 // ---------------------------------------------------------------------------

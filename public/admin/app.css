@@ -964,12 +964,6 @@ textarea.json.bad { border-color: var(--danger); }
 .pw-toggle { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-3); cursor: pointer; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .pw-toggle:hover { color: var(--brand-600); }
 .input-group .addon svg { display: block; }
-.alt-login { width: 100%; display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: var(--radius); border: 1px solid var(--line-2); background: var(--surface); cursor: pointer; text-align: left; font: inherit; color: var(--ink-2); transition: border-color .2s, box-shadow .2s, background .2s; }
-.alt-login:hover { border-color: var(--brand-300); box-shadow: var(--shadow-sm); background: var(--brand-50); }
-.alt-login > svg:first-child { color: #128c4a; flex: none; }
-.alt-login b { display: block; font-size: 14.5px; color: var(--ink); }
-.alt-login small { font-size: 12.5px; color: var(--ink-3); }
-.alt-login > svg:last-child { color: var(--ink-4); flex: none; }
 .menu .head .ellipsis { max-width: 170px; }
 
 /* formularios en modal */
