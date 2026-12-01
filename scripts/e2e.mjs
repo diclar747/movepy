@@ -526,7 +526,7 @@ async function main() {
   const meNoPush = await api('GET', '/drivers/me', undefined, driver1.accessToken);
   check('La app sabe que faltan las notificaciones (pushReady=false)', meNoPush.body.pushReady === false, meNoPush.body.pushReady);
   const pushEndpoint = `https://push.invalid/movepy-e2e-${run}`;
-  await api('POST', '/push/subscriptions', { subscription: { endpoint: pushEndpoint, keys: { p256dh: 'e2e', auth: 'e2e' } }, app: 'conductor' }, driver1.accessToken);
+  await api('POST', '/push/subscriptions', { subscription: { endpoint: pushEndpoint, expirationTime: null, keys: { p256dh: 'e2e', auth: 'e2e' } }, app: 'conductor' }, driver1.accessToken);
   const mePush = await api('GET', '/drivers/me', undefined, driver1.accessToken);
   check('Con notificaciones activadas → pushReady=true', mePush.body.pushReady === true);
   const qBg = await quoteFor(pB);

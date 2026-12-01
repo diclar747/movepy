@@ -148,7 +148,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   msg.className = 'form-msg'; msg.textContent = '';
   const data = {
-    fullName: $('#lName').value.trim(), phone: $('#lPhone').value.trim(), city: $('#lCity').value,
+    fullName: $('#lName').value.trim(), phone: $('#lPhone').value.replace(/[^d+]/g, ''), city: $('#lCity').value,
     category: $('#lCat').value, availability: $('#lAvail').value, consent: $('#lConsent').checked,
     ...($('#lYear').value ? { vehicleYear: Number($('#lYear').value) } : {}),
   };

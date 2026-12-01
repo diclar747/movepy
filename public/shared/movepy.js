@@ -380,7 +380,12 @@ export async function enablePush(api, app) {
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(publicKey) });
-  await api.post('/push/subscriptions', { subscription: sub.toJSON(), app });
+  const { endpoint, keys } = sub.toJSON();
+  try {
+    await api.post('/push/subscriptions', { subscription: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, app });
+  } catch {
+    throw new Error('No pudimos registrar este teléfono para las notificaciones. Revisá tu conexión y probá de nuevo.');
+  }
   return true;
 }
 /** Si el permiso ya estaba concedido, vuelve a asociar la suscripción a la cuenta actual sin preguntar. */

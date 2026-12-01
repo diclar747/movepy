@@ -2057,7 +2057,7 @@ function decisionBar(v) {
   else btns.push(['reject', 'Rechazar', 'danger-soft', 'x'], ['observe', 'Observar', 'warn', 'alert'], ['reactivate', 'Reactivar', 'success', 'undo']);
   if (s === 'rejected') btns.splice(0, 1);
   return `<div class="decision-bar card">
-    <div class="grow"><textarea class="input" id="dec-notes" rows="1" aria-label="Notas de la decisión" placeholder="Notas para el conductor (obligatorias para observar o rechazar)…">${esc(dossierDraft.notes ?? '')}</textarea>
+    <div class="grow"><textarea class="input" id="dec-notes" rows="1" maxlength="1000" aria-label="Notas de la decisión" placeholder="Notas para el conductor (obligatorias para observar o rechazar)…">${esc(dossierDraft.notes ?? '')}</textarea>
       <div id="dec-error"></div></div>
     <div class="dec-btns">${btns.map(([k, l, cls, icn]) => `<button class="btn ${cls}" data-dec="${k}">${ic(icn, 16)} ${l}</button>`).join('')}</div>
   </div>`;
@@ -2684,7 +2684,7 @@ function topupDetail(t) {
     </div>
     ${canReview ? `<div class="review-form">
       <div class="map-grid"><label class="field"><span>Monto a acreditar</span><div class="unit-input"><span class="pre">₲</span><input type="number" min="1" step="1000" id="tp-amount" value="${t.amount}"></div><small class="xs muted" id="tp-amount-hint">Corregilo solo si el comprobante muestra otro importe.</small></label>
-        <label class="field"><span>Nota (opcional)</span><input class="input" id="tp-note" placeholder="Ej.: comprobante verificado en el home banking"></label></div>
+        <label class="field"><span>Nota (opcional)</span><input class="input" id="tp-note" maxlength="500" placeholder="Ej.: comprobante verificado en el home banking"></label></div>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn danger-soft" id="tp-reject">${ic('x', 16)} Rechazar</button><button class="btn success" id="tp-approve">${ic('check-circle', 16)} Aprobar y acreditar</button></div>
     </div>` : ''}`;
 }
@@ -2701,7 +2701,7 @@ async function bindTopup(view, t) {
   const amt = $('#tp-amount');
   if (amt) amt.oninput = () => { const v = Number(amt.value); $('#tp-amount-hint').innerHTML = v && v !== t.amount ? `<span class="txt-warn">Se acreditará ${gs(v)} en lugar de ${gs(t.amount)}.</span>` : 'Corregilo solo si el comprobante muestra otro importe.'; };
   $('#tp-approve')?.addEventListener('click', async () => {
-    const v = Number(amt.value); if (!v || v < 1) return toast('Ingresá un monto válido', 'danger');
+    const v = Math.round(Number(amt.value)); if (!v || v < 1) return toast('Ingresá un monto válido', 'danger');
     const note = $('#tp-note').value.trim();
     const nm = [t.first_name, t.last_name].filter(Boolean).join(' ');
     const ok = await confirmDialog({ title: `¿Acreditar ${gs(v)}?`, message: `Se sumará a la billetera de <b>${esc(nm)}</b> y quedará registrado en el ledger.${v !== t.amount ? `<br><br><span class="txt-warn">Monto corregido: el pasajero informó ${gs(t.amount)}.</span>` : ''}`, confirm: 'Aprobar recarga', tone: 'success', icon: 'wallet' });
@@ -2975,7 +2975,7 @@ async function loadThread(view, id) {
     ${t.status === 'closed' ? `<div class="th-closed">${ic('lock', 15)} Caso cerrado. Cambiá el estado para volver a responder.</div>` : `
     <div class="th-compose">
       <div class="quick">${QUICK_REPLIES.map((q, i) => `<button class="chip" data-q="${i}">${esc(q.slice(0, 34))}…</button>`).join('')}</div>
-      <div class="row" style="align-items:flex-end;gap:10px"><textarea class="input" id="th-body" rows="2" placeholder="Escribí tu respuesta… (Ctrl + Enter para enviar)"></textarea><button class="btn primary" id="th-send" disabled>${ic('send', 16)} Enviar</button></div>
+      <div class="row" style="align-items:flex-end;gap:10px"><textarea class="input" id="th-body" rows="2" maxlength="4000" placeholder="Escribí tu respuesta… (Ctrl + Enter para enviar)"></textarea><button class="btn primary" id="th-send" disabled>${ic('send', 16)} Enviar</button></div>
     </div>`}`;
   const msgs = $('#th-msgs'); msgs.scrollTop = msgs.scrollHeight;
   const body = $('#th-body'), send = $('#th-send');

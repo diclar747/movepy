@@ -71,6 +71,8 @@ export class WalletController {
 class PushKeys { @IsString() p256dh!: string; @IsString() auth!: string }
 class PushSubscriptionDto {
   @IsString() @Length(10, 1000) endpoint!: string;
+  // PushSubscription.toJSON() del navegador siempre lo incluye (normalmente null).
+  @IsOptional() @IsNumber() expirationTime?: number | null;
   @IsObject() @ValidateNested() @Type(() => PushKeys) keys!: PushKeys;
 }
 class SubscribeDto {

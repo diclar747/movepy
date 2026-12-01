@@ -132,7 +132,8 @@ setTimeout(() => { if (!installTimer) { installTimer = 1; offerInstall(); } }, 3
 // ---------- notificaciones (después de instalar o descartar, y solo con sesión iniciada) ----------
 let notifStep = false;
 function afterInstallStep() {
-  if (notifStep || EMBEDDED || APP === 'landing') return;
+  // Conductor: el aviso fijo del inicio ya pide activarlas (y explica qué hacer si están bloqueadas); sin hoja duplicada.
+  if (notifStep || EMBEDDED || APP === 'landing' || APP === 'conductor') return;
   notifStep = true;
   const wait = setInterval(() => {
     const session = createSession(APP).get();

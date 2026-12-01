@@ -138,6 +138,11 @@ __decorate([
     __metadata("design:type", String)
 ], PushSubscriptionDto.prototype, "endpoint", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsNumber)(),
+    __metadata("design:type", Object)
+], PushSubscriptionDto.prototype, "expirationTime", void 0);
+__decorate([
     (0, class_validator_1.IsObject)(),
     (0, class_validator_1.ValidateNested)(),
     (0, class_transformer_1.Type)(() => PushKeys),
