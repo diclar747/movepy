@@ -33,7 +33,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://images.unsplash.com">
   <link rel="preload" as="image" href="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=2000&q=80">
-  <link rel="stylesheet" href="/landing/landing.css">
+  <link rel="stylesheet" href="/landing/landing.css?v=17">
+  <link rel="stylesheet" href="/landing/demos.css?v=17">
 </head>
 <body>
   <header class="topbar" id="topbar">
@@ -41,6 +42,7 @@
       <a class="brand" href="#inicio" aria-label="MovePy, inicio">
         <svg width="30" height="30" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 46s16-13.2 16-26A16 16 0 0 0 8 20c0 12.8 16 26 16 26z" fill="#8f6dff"/><g fill="#15121f"><path d="M15.5 24.5l2-5.3a2 2 0 0 1 1.9-1.3h9.2a2 2 0 0 1 1.9 1.3l2 5.3v4.3h-17z"/></g><g fill="#8f6dff"><circle cx="19.3" cy="25.4" r="1.2"/><circle cx="28.7" cy="25.4" r="1.2"/></g></svg>
         MovePy
+        <svg class="pyf brand-flag" width="20" height="13" viewBox="0 0 30 20" role="img" aria-label="Bandera de Paraguay"><rect width="30" height="20" fill="#0038a8"/><rect width="30" height="13.34" fill="#fff"/><rect width="30" height="6.67" fill="#d52b1e"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#2f8a3e" stroke-width=".7"/><circle cx="15" cy="10" r=".9" fill="#f2c200"/></svg>
       </a>
       <nav class="nav" id="nav" aria-label="Principal">
         <a href="#servicios">Servicios</a>
@@ -68,7 +70,7 @@
       </div>
       <div class="wrap">
         <div>
-          <p class="eyebrow">Asunción y Gran Asunción</p>
+          <p class="eyebrow"><svg class="pyf" width="22" height="15" viewBox="0 0 30 20" role="img" aria-label="Bandera de Paraguay"><rect width="30" height="20" fill="#0038a8"/><rect width="30" height="13.34" fill="#fff"/><rect width="30" height="6.67" fill="#d52b1e"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#2f8a3e" stroke-width=".7"/><circle cx="15" cy="10" r=".9" fill="#f2c200"/></svg> Asunción y Gran Asunción</p>
           <h1 id="heroTitle" style="margin-top:18px">Tu viaje, <em>al precio que elegís.</em></h1>
           <p class="lead">Compará conductores verificados por precio, tiempo de llegada y calificación. Pagás antes de salir, con saldo, QR o tarjeta, y el precio no cambia en el camino.</p>
           <div class="hero-cta">
@@ -164,23 +166,41 @@
       </div>
     </section>
 
-    <!-- Cómo funciona -->
-    <section class="section" id="como-funciona" aria-labelledby="howTitle" style="padding-top:0">
-      <div class="wrap how">
-        <div class="how-photo">
-          <img loading="lazy" src="https://images.unsplash.com/photo-1528033978085-52f315289665?auto=format&fit=crop&w=1000&q=80" alt="Persona usando una aplicación de mapas en el teléfono">
-          <div class="chip"><span>Tu PIN de viaje</span><b class="num">4 2 4 3</b><span style="color:#7d7893">decíselo al subir</span></div>
-        </div>
-        <div>
-          <div class="section-head" style="margin-bottom:24px">
-            <p class="eyebrow">Cómo funciona</p>
-            <h2 id="howTitle">De la parada al destino en cuatro pasos</h2>
-          </div>
-          <div class="steps">
-            <div class="step"><div><h3>Elegí a dónde vas</h3><p>Buscá cualquier lugar de Paraguay, desde Shopping del Sol hasta la Terminal, o usá tu ubicación actual.</p></div></div>
-            <div class="step"><div><h3>Compará y elegí conductor</h3><p>Cada conductor fija su tarifa por km. Ves el precio total, cuánto tarda en llegar, su vehículo y su calificación.</p></div></div>
-            <div class="step"><div><h3>Pagá antes de salir</h3><p>Con saldo MovePy, QR o tarjeta. El precio queda cerrado: no cambia por el tránsito ni por desvíos del GPS.</p></div></div>
-            <div class="step"><div><h3>Viajá con PIN</h3><p>El viaje empieza solo cuando le decís tu PIN de 4 dígitos al conductor. Seguís la ruta en vivo y podés compartirla.</p></div></div>
+    <!-- Cómo funciona: tutoriales animados (landing/demos.js) -->
+    <section class="section demos" id="como-funciona" aria-labelledby="howTitle">
+      <div class="wrap">
+        <div id="demo">
+          <div class="dm-player">
+            <div class="dm-side">
+              <div class="section-head">
+                <p class="eyebrow">Tutoriales · cómo funciona</p>
+                <h2 id="howTitle">Mirá cómo se usa, paso a paso</h2>
+                <p class="lead">Tres recorridos cortos por la app: pedir y pagar un viaje, registrarte como conductor y recibir tu primer viaje aunque tengas el teléfono bloqueado.</p>
+              </div>
+              <div class="dm-tabs" role="tablist" aria-label="Elegí un tutorial"></div>
+              <ol class="dm-ch" aria-label="Pasos del tutorial"></ol>
+              <div class="dm-cap"></div>
+              <div class="dm-cta">
+                <a class="btn dm-cta-btn" href="/pasajero/"><span>Pedir mi primer viaje</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+                <small><svg class="pyf" width="22" height="15" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#0038a8"/><rect width="30" height="13.34" fill="#fff"/><rect width="30" height="6.67" fill="#d52b1e"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#2f8a3e" stroke-width=".7"/><circle cx="15" cy="10" r=".9" fill="#f2c200"/></svg> Hecho en Paraguay · sin descargas de la tienda</small>
+              </div>
+            </div>
+            <div class="dm-stage">
+              <div class="ph" aria-hidden="true">
+                <div class="ph-scr">
+                  <div class="ph-sb"><span>14:19</span><span class="ic"><svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor"><rect x="0" y="7" width="3" height="4" rx="1"/><rect x="4.3" y="5" width="3" height="6" rx="1"/><rect x="8.6" y="2.5" width="3" height="8.5" rx="1"/><rect x="12.9" y="0" width="3" height="11" rx="1"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x=".5" y=".5" width="18.5" height="10" rx="3" fill="none" stroke="currentColor" opacity=".5"/><rect x="2" y="2" width="13" height="7" rx="1.6" fill="currentColor"/><rect x="20" y="3.5" width="1.6" height="4" rx=".8" fill="currentColor" opacity=".5"/></svg></span></div>
+                  <div class="fg"></div>
+                  <div class="ph-home"></div>
+                </div>
+              </div>
+              <div class="dm-ctrl">
+                <button type="button" id="dmPrev" aria-label="Paso anterior"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
+                <button type="button" id="dmPlay" aria-label="Reproducir"></button>
+                <button type="button" id="dmNext" aria-label="Paso siguiente"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+                <div class="dm-seg"></div>
+                <span class="dm-count">1/8</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -246,6 +266,7 @@
             <p class="lead" style="margin-top:20px">Manejá cuando quieras y poné tu propia tarifa por kilómetro. De cada viaje te quedás con el 87,5 %, y el costo del procesador de pagos lo paga MovePy.</p>
             <div class="hero-cta">
               <a class="btn btn-amber" href="#inscripcion">Inscribirme ahora</a>
+              <a class="btn btn-outline" href="#como-funciona" data-demo="registro">Ver cómo registrarme</a>
               <a class="btn btn-outline" href="#requisitos">Ver requisitos</a>
             </div>
           </div>
@@ -259,7 +280,7 @@
           <div class="perk"><b class="num">87,5 %</b><h3>De cada viaje</h3><p>MovePy retiene 12,5 % de comisión. Sin cuotas fijas ni descuentos por el pago con tarjeta.</p></div>
           <div class="perk"><b class="num" id="perkRange">₲ 2.500–10.000</b><h3>Tu tarifa por km</h3><p>Vos elegís tu precio dentro del rango de tu categoría. Los pasajeros comparan y te eligen.</p></div>
           <div class="perk"><b class="num" id="perkMin">₲ 50.000</b><h3>Retiro mínimo</h3><p>Pedí el retiro a tu cuenta bancaria cuando quieras. Te enviamos la referencia y el comprobante.</p></div>
-          <div class="perk"><b>24/7</b><h3>Tus horarios</h3><p>Te conectás y desconectás desde la app. Recibís solicitudes cerca tuyo con 30 segundos para responder.</p></div>
+          <div class="perk"><b>24/7</b><h3>Tus horarios</h3><p>Te conectás y desconectás desde la app. Recibís solicitudes cerca tuyo, aunque tengas la pantalla apagada, con 5 minutos para responder.</p></div>
         </div>
 
         <div class="earn">
@@ -368,7 +389,7 @@
         <div class="coverage">
           <img loading="lazy" src="https://images.unsplash.com/photo-1708007736300-89c16fa57b40?auto=format&fit=crop&w=1800&q=80" alt="Palacio de López en Asunción">
           <div class="inner">
-            <p class="eyebrow" style="color:#c9b9ff">Cobertura</p>
+            <p class="eyebrow" style="color:#c9b9ff;display:inline-flex;gap:10px;align-items:center"><svg class="pyf" width="22" height="15" viewBox="0 0 30 20" role="img" aria-label="Bandera de Paraguay"><rect width="30" height="20" fill="#0038a8"/><rect width="30" height="13.34" fill="#fff"/><rect width="30" height="6.67" fill="#d52b1e"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#2f8a3e" stroke-width=".7"/><circle cx="15" cy="10" r=".9" fill="#f2c200"/></svg> Cobertura en Paraguay</p>
             <h2 id="covTitle">Empezamos por Asunción y Gran Asunción</h2>
             <p style="color:rgba(255,255,255,.82)">Estas ciudades ya tienen conductores activos. Sumamos nuevas zonas a medida que se inscriben conductores en cada una.</p>
             <div class="cities">
@@ -401,6 +422,7 @@
   </main>
 
   <footer class="footer">
+    <div class="py-stripe" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="wrap">
       <div class="cols">
         <div>
@@ -413,7 +435,7 @@
         <div><h4>Contacto</h4><ul><li><a href="https://wa.me/595994854167?text=Hola%2C%20deseo%20m%C3%A1s%20informaci%C3%B3n%20sobre%20MovePy." target="_blank" rel="noopener">WhatsApp +595 994 854 167</a></li><li><span>Asunción, Paraguay</span></li></ul></div>
       </div>
       <div class="legal">
-        <span>© <span id="year">2026</span> MovePy · Asunción, Paraguay</span>
+        <span class="made"><svg class="pyf" width="22" height="15" viewBox="0 0 30 20" role="img" aria-label="Bandera de Paraguay"><rect width="30" height="20" fill="#0038a8"/><rect width="30" height="13.34" fill="#fff"/><rect width="30" height="6.67" fill="#d52b1e"/><circle cx="15" cy="10" r="2.5" fill="none" stroke="#2f8a3e" stroke-width=".7"/><circle cx="15" cy="10" r=".9" fill="#f2c200"/></svg> Hecho en Paraguay · © <span id="year">2026</span> MovePy</span>
         <span>Fotografías: Unsplash</span>
       </div>
     </div>
@@ -425,6 +447,7 @@
   </a>
 
   <script type="module" src="/shared/pwa.js"></script>
-  <script type="module" src="/landing/landing.js"></script>
+  <script type="module" src="/landing/landing.js?v=17"></script>
+  <script type="module" src="/landing/demos.js?v=17"></script>
 </body>
 </html>

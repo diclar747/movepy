@@ -1,6 +1,6 @@
 // Service worker de MovePy (scope "/"): PWA instalable y offline para pasajero, conductor y admin,
 // más notificaciones push (Web Push / VAPID).
-const VERSION = 'movepy-v16';
+const VERSION = 'movepy-v17';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 

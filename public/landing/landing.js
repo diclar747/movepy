@@ -148,7 +148,7 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   msg.className = 'form-msg'; msg.textContent = '';
   const data = {
-    fullName: $('#lName').value.trim(), phone: $('#lPhone').value.replace(/[^d+]/g, ''), city: $('#lCity').value,
+    fullName: $('#lName').value.trim(), phone: $('#lPhone').value.replace(/[^\d+]/g, ''), city: $('#lCity').value,
     category: $('#lCat').value, availability: $('#lAvail').value, consent: $('#lConsent').checked,
     ...($('#lYear').value ? { vehicleYear: Number($('#lYear').value) } : {}),
   };
@@ -180,3 +180,17 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   window.MovePyPWA.install();
 });
+
+// ---------- entrada suave al hacer scroll ----------
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+  document.documentElement.classList.add('js-reveal');
+  const groups = ['.section-head', '.services', '.safety-list', '.pay-grid', '.perks', '.earn', '.signup', '.apps', '.faq > div', '.coverage .inner', '.trust .wrap'];
+  const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+    if (!en.isIntersecting) return;
+    en.target.classList.add('in'); io.unobserve(en.target);
+  }), { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+  groups.forEach((g) => $$(g).forEach((box) => {
+    const kids = box.matches('.section-head, .coverage .inner, .signup') ? [box] : [...box.children];
+    kids.forEach((el, i) => { el.classList.add('rv'); el.style.setProperty('--rv', Math.min(i, 5)); io.observe(el); });
+  }));
+}

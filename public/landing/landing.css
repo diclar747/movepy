@@ -325,3 +325,16 @@ input[type="range"] { width: 100%; accent-color: var(--amber); height: 28px; }
 /* Aviso de instalación de la PWA (shared/pwa.css) con la tipografía de la landing */
 .pwa-sheet, .pwa-btn, .pwa-toast { font-family: var(--body); }
 .pwa-head h2 { font-family: var(--display); }
+
+/* ---------- Paraguay: banderita y franja tricolor ---------- */
+.pyf { display: inline-block; flex: none; border-radius: 2.5px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .12), 0 2px 6px rgba(0, 0, 0, .18); vertical-align: middle; }
+.brand .brand-flag { margin-left: 2px; transform: translateY(-1px) rotate(-4deg); }
+.hero .eyebrow .pyf { box-shadow: 0 0 0 1px rgba(255, 255, 255, .35), 0 2px 8px rgba(0, 0, 0, .3); }
+.hero .eyebrow::before { display: none; }
+.py-stripe { display: grid; grid-template-rows: repeat(3, 3px); margin: -64px 0 60px; }
+.py-stripe i:nth-child(1) { background: #d52b1e; } .py-stripe i:nth-child(2) { background: #fff; } .py-stripe i:nth-child(3) { background: #0038a8; }
+.footer .made { display: inline-flex; align-items: center; gap: 10px; }
+
+/* ---------- entrada suave de las secciones al hacer scroll ---------- */
+.js-reveal .rv { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.2, .8, .2, 1), transform .7s cubic-bezier(.2, .8, .2, 1); transition-delay: calc(var(--rv, 0) * 90ms); }
+.js-reveal .rv.in { opacity: 1; transform: none; }
