@@ -23,3 +23,12 @@ Usar ledger de doble entrada; no modificar saldo directamente. Separar importe b
 
 ## Integración Winsa: validaciones obligatorias
 Confirmar documentación real de API: crear cobro, estado, autenticación, webhook firmado, consulta servidor-servidor, idempotencia, reembolso parcial/total, conciliación y liquidación. Una redirección del navegador no es prueba suficiente de pago.
+
+## Conductor en línea / fuera de línea
+- **En línea** (`PUT /v1/drivers/availability {online:true, vehicleId, lat, lng}`): exige conductor aprobado, Declaración del conductor aceptada, vehículo aprobado y tarifa configurada. Responde `eligible:false` si le falta algún documento vigente (queda conectado pero no recibe viajes).
+- Solo recibe solicitudes quien está **en línea**, con GPS actualizado en los últimos `location_stale_s` (120 s), sin viaje activo ni otra solicitud pendiente y con documentos vigentes. Se vuelve a comprobar al reservar y al confirmarse el pago.
+- **Fuera de línea** (`{online:false}`): deja de aparecer en cotizaciones al instante. Si tenía una solicitud esperando respuesta, se rechaza en ese momento con reembolso al pasajero (`releasedRequests`), y la app del conductor cierra la tarjeta de la solicitud.
+- Con un viaje en curso no puede pasar a fuera de línea (409): primero lo finaliza o cancela.
+- Aceptar una solicitud estando fuera de línea → 409.
+- Suspender al conductor o a su vehículo lo pasa a fuera de línea automáticamente.
+- Batería E2E sección 10 y 11.

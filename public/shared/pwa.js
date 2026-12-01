@@ -22,6 +22,11 @@ const COPY = {
     notifTitle: 'No te pierdas ningún viaje',
     notifPerks: ['Nuevas solicitudes con sonido y vibración', 'Estado de tus retiros y verificaciones', 'Avisos de documentos por vencer'],
   },
+  // Landing (/): instala la app MovePy (abre la app Pasajero); sin pedido de notificaciones en la landing.
+  landing: {
+    name: 'MovePy', title: 'Instalá la app MovePy',
+    perks: ['Pedí un viaje en dos toques desde tu pantalla de inicio', 'Precio cerrado, conductores verificados y PIN de seguridad', 'Avisos cuando tu conductor llega'],
+  },
   admin: {
     name: 'MovePy Admin', title: 'Instalá el panel de operación',
     perks: ['Acceso directo desde el escritorio o la barra de tareas', 'Ventana propia, sin pestañas del navegador'],
@@ -78,7 +83,7 @@ function sheet({ icon, title, lead, perks, primary, secondary, onPrimary, onSeco
 
 // ---------- instalación ----------
 let deferred = null;
-const icon = `/shared/icons/${APP}-192.png`;
+const icon = `/shared/icons/${APP === 'landing' ? 'pasajero' : APP}-192.png`;
 
 function offerInstall() {
   if (EMBEDDED || STANDALONE || snoozed(`install-${APP}`, 3)) return afterInstallStep();
@@ -116,7 +121,7 @@ setTimeout(() => { if (!installTimer) { installTimer = 1; offerInstall(); } }, 3
 // ---------- notificaciones (después de instalar o descartar, y solo con sesión iniciada) ----------
 let notifStep = false;
 function afterInstallStep() {
-  if (notifStep || EMBEDDED) return;
+  if (notifStep || EMBEDDED || APP === 'landing') return;
   notifStep = true;
   const wait = setInterval(() => {
     const session = createSession(APP).get();

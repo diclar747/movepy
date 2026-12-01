@@ -321,3 +321,7 @@ input[type="range"] { width: 100%; accent-color: var(--amber); height: 28px; }
   .wa-float .wa-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .footer { padding-bottom: 96px; }
 }
+
+/* Aviso de instalación de la PWA (shared/pwa.css) con la tipografía de la landing */
+.pwa-sheet, .pwa-btn, .pwa-toast { font-family: var(--body); }
+.pwa-head h2 { font-family: var(--display); }

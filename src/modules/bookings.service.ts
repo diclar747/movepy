@@ -206,6 +206,9 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
         const b = await this.lockForDriver(db, user, bookingId);
         if (b.status !== 'requested') throw new ConflictException(`La solicitud está en estado ${b.status}`);
         if (!b.in_time) { expired = true; throw new GoneException('La solicitud expiró'); }
+        // Solo un conductor en línea puede tomar viajes.
+        const loc = await this.db.one('SELECT is_online FROM driver_locations WHERE driver_id = $1', [b.driver_id], db);
+        if (!loc?.is_online) throw new ConflictException('Estás fuera de línea: conectate para aceptar solicitudes');
         const trip = await this.db.one(
           `INSERT INTO trips(booking_id, passenger_id, driver_id, vehicle_id, status, start_pin) VALUES ($1,$2,$3,$4,'accepted',$5) RETURNING id, status, start_pin`,
           [b.id, b.passenger_id, b.driver_id, b.vehicle_id, String(randomInt(1000, 10000))], db,

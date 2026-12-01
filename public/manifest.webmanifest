@@ -1,0 +1,26 @@
+{
+  "lang": "es-PY",
+  "dir": "ltr",
+  "id": "/",
+  "name": "MovePy — Viajes en Paraguay",
+  "short_name": "MovePy",
+  "description": "Pedí un viaje en auto o moto, compará conductores por precio y calificación, pagá con saldo, QR o tarjeta y seguí tu viaje en tiempo real.",
+  "start_url": "/pasajero/?source=pwa-web",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "prefer_related_applications": false,
+  "orientation": "portrait",
+  "background_color": "#0f0b24",
+  "theme_color": "#5732e3",
+  "categories": ["travel", "navigation", "lifestyle"],
+  "icons": [
+    { "src": "/shared/icons/pasajero-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/shared/icons/pasajero-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/shared/icons/pasajero-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Pedir un viaje", "short_name": "Pedir viaje", "url": "/pasajero/?source=shortcut", "icons": [{ "src": "/shared/icons/pasajero-192.png", "sizes": "192x192" }] },
+    { "name": "Quiero manejar", "short_name": "Conductor", "url": "/conductor/?source=shortcut", "icons": [{ "src": "/shared/icons/conductor-192.png", "sizes": "192x192" }] }
+  ]
+}

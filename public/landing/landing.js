@@ -172,3 +172,11 @@ form.addEventListener('submit', async (e) => {
     submit.disabled = false; submit.textContent = 'Quiero manejar con MovePy';
   }
 });
+
+// "Instalar app": si el navegador permite instalar (o es Safari en iPhone) abre el aviso; si no, abre la app.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-install]');
+  if (!a || !window.MovePyPWA?.canInstall()) return;
+  e.preventDefault();
+  window.MovePyPWA.install();
+});

@@ -11,6 +11,7 @@ import { AuditService } from '../common/audit.service';
 import { DbService } from '../common/db.service';
 import { EventsGateway } from '../common/events.gateway';
 import { PricingLimit, SettingsService } from '../common/settings.service';
+import { BookingsService } from './bookings.service';
 import { DispatchService } from './dispatch.service';
 import { LegalService } from './legal.controller';
 import { UploadsService } from './uploads.controller';
@@ -91,6 +92,7 @@ export class DriversController {
     private readonly legal: LegalService,
     private readonly uploads: UploadsService,
     private readonly verification: VerificationService,
+    private readonly bookings: BookingsService,
   ) {}
 
   private async myDriver(user: AuthUser) {
@@ -297,9 +299,22 @@ export class DriversController {
   async availability(@CurrentUser() user: AuthUser, @Body() dto: AvailabilityDto) {
     const driver = await this.myDriver(user);
     if (!dto.online) {
+      // Con un viaje en curso no puede desconectarse: el pasajero depende de su GPS y de que lo finalice.
+      const active = await this.db.one(
+        `SELECT id FROM trips WHERE driver_id = $1 AND status IN ('accepted','driver_arriving','driver_arrived','in_progress')`, [driver.id],
+      );
+      if (active) throw new ConflictException('Tenés un viaje en curso: finalizalo antes de desconectarte');
       await this.db.pool.query('UPDATE driver_locations SET is_online = false, updated_at = now() WHERE driver_id = $1', [driver.id]);
+      // Solicitudes que esperaban su respuesta: se rechazan ya (reembolso al pasajero) en vez de dejarlo esperando a que venzan.
+      const pending = await this.db.many(
+        `SELECT id FROM bookings WHERE driver_id = $1 AND status = 'requested' AND expires_at > now()`, [driver.id],
+      );
+      let released = 0;
+      for (const b of pending) {
+        try { await this.bookings.reject(user, b.id, 'El conductor se desconectó'); released++; } catch { /* ya respondida o vencida */ }
+      }
       this.events.toUser(user.id, 'driver.availability.changed', { online: false });
-      return { online: false };
+      return { online: false, releasedRequests: released };
     }
     if (driver.status !== 'approved') throw new ForbiddenException('Conductor no aprobado');
     await this.legal.require(user.id, 'driver_contract');

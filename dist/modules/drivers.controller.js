@@ -21,6 +21,7 @@ const audit_service_1 = require("../common/audit.service");
 const db_service_1 = require("../common/db.service");
 const events_gateway_1 = require("../common/events.gateway");
 const settings_service_1 = require("../common/settings.service");
+const bookings_service_1 = require("./bookings.service");
 const dispatch_service_1 = require("./dispatch.service");
 const legal_controller_1 = require("./legal.controller");
 const uploads_controller_1 = require("./uploads.controller");
@@ -265,7 +266,7 @@ __decorate([
     __metadata("design:type", String)
 ], NearbyQuery.prototype, "category", void 0);
 let DriversController = class DriversController {
-    constructor(db, audit, settings, dispatch, events, legal, uploads, verification) {
+    constructor(db, audit, settings, dispatch, events, legal, uploads, verification, bookings) {
         this.db = db;
         this.audit = audit;
         this.settings = settings;
@@ -274,6 +275,7 @@ let DriversController = class DriversController {
         this.legal = legal;
         this.uploads = uploads;
         this.verification = verification;
+        this.bookings = bookings;
     }
     async myDriver(user) {
         const d = await this.db.one('SELECT id, status FROM drivers WHERE user_id = $1', [user.id]);
@@ -424,9 +426,21 @@ let DriversController = class DriversController {
     async availability(user, dto) {
         const driver = await this.myDriver(user);
         if (!dto.online) {
+            const active = await this.db.one(`SELECT id FROM trips WHERE driver_id = $1 AND status IN ('accepted','driver_arriving','driver_arrived','in_progress')`, [driver.id]);
+            if (active)
+                throw new common_1.ConflictException('Tenés un viaje en curso: finalizalo antes de desconectarte');
             await this.db.pool.query('UPDATE driver_locations SET is_online = false, updated_at = now() WHERE driver_id = $1', [driver.id]);
+            const pending = await this.db.many(`SELECT id FROM bookings WHERE driver_id = $1 AND status = 'requested' AND expires_at > now()`, [driver.id]);
+            let released = 0;
+            for (const b of pending) {
+                try {
+                    await this.bookings.reject(user, b.id, 'El conductor se desconectó');
+                    released++;
+                }
+                catch { }
+            }
             this.events.toUser(user.id, 'driver.availability.changed', { online: false });
-            return { online: false };
+            return { online: false, releasedRequests: released };
         }
         if (driver.status !== 'approved')
             throw new common_1.ForbiddenException('Conductor no aprobado');
@@ -626,6 +640,7 @@ exports.DriversController = DriversController = __decorate([
         events_gateway_1.EventsGateway,
         legal_controller_1.LegalService,
         uploads_controller_1.UploadsService,
-        verification_service_1.VerificationService])
+        verification_service_1.VerificationService,
+        bookings_service_1.BookingsService])
 ], DriversController);
 //# sourceMappingURL=drivers.controller.js.map

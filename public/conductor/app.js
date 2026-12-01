@@ -712,9 +712,11 @@ async function toggleOnline() {
   S.toggling = true; renderHome();
   try {
     if (S.online) {
-      await api.put('/drivers/availability', { online: false });
+      const r = await api.put('/drivers/availability', { online: false });
       S.online = false; S.eligible = null; stopHeartbeat();
-      toast('Te desconectaste. No vas a recibir solicitudes.');
+      // La solicitud que estaba en pantalla la liberó el servidor (el pasajero recibe su reembolso).
+      if (S.offer) clearOffer();
+      toast(r?.releasedRequests ? 'Te desconectaste. La solicitud pendiente se liberó para otro conductor.' : 'Te desconectaste. No vas a recibir solicitudes.');
     } else {
       await assertOnline(false);
     }

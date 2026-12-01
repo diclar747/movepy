@@ -460,6 +460,8 @@ async function main() {
   const accC = await api('POST', `/bookings/${cc.booking.body.id}/accept`, undefined, driver3.accessToken);
   const busyQuote = await quoteFor(pA);
   check('Conductor con viaje activo no aparece en nuevas cotizaciones', !busyQuote.body.options.some((o) => o.driverId === driver3.driverId));
+  const offBusy = await api('PUT', '/drivers/availability', { online: false }, driver3.accessToken);
+  check('Con un viaje en curso el conductor no puede desconectarse → 409', offBusy.status === 409, short(offBusy));
   const cancelC = await api('POST', `/bookings/${cc.booking.body.id}/cancel`, { reason: 'Cambio de planes' }, pB.accessToken);
   const tripC = await api('GET', `/trips/${accC.body.tripId}`, undefined, pB.accessToken);
   check('Pasajero cancela viaje aceptado → viaje cancelled y reembolso', cancelC.body?.refund === 'refunded' && tripC.body.status === 'cancelled', `${short(cancelC)} trip=${tripC.body.status}`);
@@ -467,6 +469,19 @@ async function main() {
   check('Conductor vuelve a estar disponible tras la cancelación', freeAgain.body.options.some((o) => o.driverId === driver3.driverId));
 
   title('11. Conductor offline, GPS intermitente y documentos vencidos');
+  // Pasarse a "fuera de línea" con una solicitud esperando respuesta: se libera al instante con reembolso.
+  const qOff = await quoteFor(pB);
+  const pendOff = await bookAndPay(pB, qOff.body, qOff.body.options.find((o) => o.driverId === driver1.driverId).optionId);
+  const goOff = await api('PUT', '/drivers/availability', { online: false }, driver1.accessToken);
+  check('Fuera de línea con solicitud pendiente → se libera al instante', goOff.status === 200 && goOff.body.online === false && goOff.body.releasedRequests === 1, short(goOff));
+  const pendView = await api('GET', `/bookings/${pendOff.booking.body.id}`, undefined, pB.accessToken);
+  check('La solicitud liberada queda rechazada y el pasajero reembolsado', pendView.body.status === 'rejected' && pendView.body.payment_status === 'refunded', short(pendView));
+  const accOff = await api('POST', `/bookings/${pendOff.booking.body.id}/accept`, undefined, driver1.accessToken);
+  check('Conductor fuera de línea no puede aceptar → 409', accOff.status === 409, short(accOff));
+  const qOff2 = await quoteFor(pB);
+  check('Conductor fuera de línea no aparece en cotizaciones (auto)', !qOff2.body.options.some((o) => o.driverId === driver1.driverId));
+  const backOn = await api('PUT', '/drivers/availability', { online: true, vehicleId: driver1.vehicleId, ...near(0.003, 0.002) }, driver1.accessToken);
+  check('Al volver a conectarse queda en línea y elegible', backOn.body?.online === true && backOn.body.eligible === true, short(backOn));
   await api('PUT', '/drivers/availability', { online: false }, driver2.accessToken);
   const qMoto = await quoteFor(pA, 'moto');
   check('Conductor offline no aparece en cotizaciones', !qMoto.body.options.some((o) => o.driverId === driver2.driverId), short(qMoto));

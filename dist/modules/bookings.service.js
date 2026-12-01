@@ -182,6 +182,9 @@ let BookingsService = class BookingsService {
                     expired = true;
                     throw new common_1.GoneException('La solicitud expiró');
                 }
+                const loc = await this.db.one('SELECT is_online FROM driver_locations WHERE driver_id = $1', [b.driver_id], db);
+                if (!loc?.is_online)
+                    throw new common_1.ConflictException('Estás fuera de línea: conectate para aceptar solicitudes');
                 const trip = await this.db.one(`INSERT INTO trips(booking_id, passenger_id, driver_id, vehicle_id, status, start_pin) VALUES ($1,$2,$3,$4,'accepted',$5) RETURNING id, status, start_pin`, [b.id, b.passenger_id, b.driver_id, b.vehicle_id, String((0, node_crypto_1.randomInt)(1000, 10000))], db);
                 await db.query(`UPDATE bookings SET status = 'accepted', updated_at = now() WHERE id = $1`, [b.id]);
                 await db.query(`INSERT INTO trip_events(trip_id, event_type, actor_user_id) VALUES ($1,'booking.accepted',$2)`, [trip.id, user.id]);

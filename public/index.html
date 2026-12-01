@@ -11,6 +11,12 @@
   <meta property="og:image" content="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=1200&h=630&q=80">
   <link rel="icon" type="image/png" sizes="32x32" href="/shared/icons/favicon-32.png">
   <link rel="apple-touch-icon" href="/shared/icons/pasajero-apple-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="movepy-app" content="landing">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MovePy">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="preconnect" href="https://images.unsplash.com">
   <link rel="preload" as="image" href="https://images.unsplash.com/photo-1646837599653-e39f2be8a310?auto=format&fit=crop&w=2000&q=80">
   <link rel="stylesheet" href="/landing/landing.css">
@@ -327,7 +333,7 @@
             <div class="app-row">
               <img src="/shared/icons/pasajero-192.png" alt="">
               <div><h3>MovePy</h3><p>Para pedir viajes, pagar y seguir tu recorrido.</p></div>
-              <a class="btn btn-primary btn-sm" href="/pasajero/">Abrir e instalar</a>
+              <a class="btn btn-primary btn-sm" href="/pasajero/" data-install>Instalar app</a>
             </div>
             <div class="app-row">
               <img src="/shared/icons/conductor-192.png" alt="">
@@ -404,6 +410,7 @@
     <span class="wa-label">Escribinos</span>
   </a>
 
+  <script type="module" src="/shared/pwa.js"></script>
   <script type="module" src="/landing/landing.js"></script>
 </body>
 </html>
