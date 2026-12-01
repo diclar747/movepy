@@ -1,6 +1,6 @@
 // Service worker de MovePy (scope "/"): PWA instalable y offline para pasajero, conductor y admin,
 // más notificaciones push (Web Push / VAPID).
-const VERSION = 'movepy-v11';
+const VERSION = 'movepy-v12';
 const SHELL = `${VERSION}-shell`;
 const RUNTIME = `${VERSION}-runtime`;
 
@@ -44,7 +44,7 @@ self.addEventListener('fetch', (event) => {
     // Pantallas: red primero (siempre lo último), caché si no hay conexión.
     event.respondWith((async () => {
       try {
-        const fresh = await fetch(req);
+        const fresh = await fetch(req, { cache: 'no-cache' });
         const cache = await caches.open(SHELL);
         cache.put(appShellKey(url), fresh.clone());
         return fresh;
@@ -61,7 +61,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL);
       try {
-        const res = await fetch(req);
+        // no-cache: siempre se revalida con el servidor (Cloudflare indica a los navegadores guardar 4 h).
+        const res = await fetch(req, { cache: 'no-cache' });
         if (res.ok) cache.put(req, res.clone());
         return res;
       } catch {

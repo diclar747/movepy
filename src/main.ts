@@ -17,7 +17,15 @@ async function bootstrap() {
   // Landing y PWAs (pasajero, conductor, admin) servidas desde el mismo origen que la API: sin CORS.
   // SERVE_APPS=false si se publican aparte (CDN).
   if (process.env.SERVE_APPS !== 'false') {
-    app.useStaticAssets(join(process.cwd(), 'public'), { extensions: ['html'] });
+    app.useStaticAssets(join(process.cwd(), 'public'), {
+      extensions: ['html'],
+      // Código de las apps (HTML, JS, CSS, manifiestos, service worker): revalidar siempre para que cada
+      // actualización llegue al instante. Íconos e imágenes: un día.
+      setHeaders: (res, path) => {
+        if (/\.(html|js|mjs|css|webmanifest|json|xml|txt)$/i.test(path)) res.setHeader('Cache-Control', 'no-cache');
+        else res.setHeader('Cache-Control', 'public, max-age=86400');
+      },
+    });
   }
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableCors({ origin: process.env.WEB_ORIGIN?.split(',') ?? false });

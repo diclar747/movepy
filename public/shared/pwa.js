@@ -43,7 +43,18 @@ const snoozed = (k, days) => { const t = store.get(k); return t && Date.now() - 
 
 // ---------- service worker ----------
 if ('serviceWorker' in navigator && !EMBEDDED) {
-  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {}));
+  // Versión nueva publicada: cuando el service worker nuevo toma el control, se recarga una vez para usar el código nuevo.
+  // (Si la página no tenía service worker antes, no se recarga.)
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
 }
 
 // Estilos de las hojas (una sola vez).

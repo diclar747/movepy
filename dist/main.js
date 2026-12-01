@@ -15,7 +15,15 @@ async function bootstrap() {
     if (process.env.TRUST_PROXY !== 'false')
         app.set('trust proxy', 1);
     if (process.env.SERVE_APPS !== 'false') {
-        app.useStaticAssets((0, node_path_1.join)(process.cwd(), 'public'), { extensions: ['html'] });
+        app.useStaticAssets((0, node_path_1.join)(process.cwd(), 'public'), {
+            extensions: ['html'],
+            setHeaders: (res, path) => {
+                if (/\.(html|js|mjs|css|webmanifest|json|xml|txt)$/i.test(path))
+                    res.setHeader('Cache-Control', 'no-cache');
+                else
+                    res.setHeader('Cache-Control', 'public, max-age=86400');
+            },
+        });
     }
     app.useGlobalPipes(new common_1.ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
     app.enableCors({ origin: process.env.WEB_ORIGIN?.split(',') ?? false });
