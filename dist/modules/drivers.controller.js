@@ -57,7 +57,7 @@ __decorate([
 __decorate([
     (0, class_transformer_1.Type)(() => Number),
     (0, class_validator_1.IsInt)(),
-    (0, class_validator_1.Min)(1980),
+    (0, class_validator_1.Min)(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }),
     (0, class_validator_1.Max)(2100),
     __metadata("design:type", Number)
 ], VehicleDto.prototype, "modelYear", void 0);
@@ -118,7 +118,7 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_transformer_1.Type)(() => Number),
     (0, class_validator_1.IsInt)(),
-    (0, class_validator_1.Min)(1980),
+    (0, class_validator_1.Min)(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }),
     (0, class_validator_1.Max)(2100),
     __metadata("design:type", Number)
 ], VehicleUpdateDto.prototype, "modelYear", void 0);

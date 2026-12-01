@@ -77,3 +77,6 @@ Levanta PostGIS 16 y la app, con volúmenes para la base y los archivos subidos.
 ## Recargas de billetera
 - Transferencia bancaria: sin costo; el admin verifica el comprobante y se acredita el monto completo.
 - QR / tarjeta (WinSap): el pasajero paga el monto + `processor_fee_percent.winsap` (Configuración) y recibe el monto elegido; el costo cobrado es ingreso de MovePy y la comisión real de WinSap, gasto (migración 008).
+
+## Catálogo de vehículos
+`public/shared/vehicle-catalog.js`: marcas y modelos de autos/camionetas y de motos comunes en Paraguay, colores y años (desde 1998, `MIN_YEAR`). Los formularios de la app Conductor y del panel admin muestran la marca según la categoría y el modelo según la marca, con "Otra marca / Otro modelo / Otro color" para escribirlo. El servidor rechaza años anteriores a 1998.

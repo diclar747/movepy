@@ -1134,3 +1134,6 @@ select.input.fl-select { width: auto; flex: 0 0 auto; }
 .pg-size select.input { width: auto; }
 .plate-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 @media (max-width: 760px) { select.input.fl-select { flex: 1 1 0; } }
+
+/* catálogo de vehículos: texto para "Otra marca / Otro modelo / Otro color" */
+.v-other { margin-top: 6px; }

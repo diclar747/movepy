@@ -4,6 +4,7 @@ import {
   createSession, createApi, connectSocket, createMap, vehicleMarker, badge, STATUS_ES,
   privateFileUrl, uploadFile, enablePush, resumePush, pushPermission,
 } from '/shared/movepy.js';
+import { COLORS, MIN_YEAR, brandsFor, modelsFor, yearOptions } from '/shared/vehicle-catalog.js';
 
 // ---------------------------------------------------------------------------
 // Íconos adicionales del panel (mismo estilo de trazo que los compartidos)
@@ -1721,11 +1722,54 @@ async function editVehicle(id, onDone) {
   catch (e) { toast(errMsg(e), 'danger'); }
 }
 
+// ---------- catálogo de vehículos: marca según categoría, modelo según marca, año desde ${MIN_YEAR} ----------
+const VOTHER = '__otro';
+const vOpts = (items, sel, otherLabel) => `<option value="" ${sel ? '' : 'selected'} disabled>Elegí…</option>${items.map((x) => `<option value="${esc(x)}" ${x === sel ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="${VOTHER}" ${sel === VOTHER ? 'selected' : ''}>${otherLabel}</option>`;
+function vehicleCatalogFields(v) {
+  const cat = v?.category || 'auto';
+  const make = v?.make || '', model = v?.model || '', color = v?.color || '';
+  const makeKnown = !make || brandsFor(cat).includes(make);
+  const models = makeKnown ? modelsFor(cat, make) : [];
+  const modelKnown = !model || models.includes(model);
+  const colorKnown = !color || COLORS.includes(color);
+  const years = yearOptions();
+  if (v?.model_year && !years.includes(Number(v.model_year))) years.push(Number(v.model_year));
+  return `<label class="field"><span>Marca *</span><select class="input" name="makeSel">${vOpts(brandsFor(cat), makeKnown ? make : VOTHER, 'Otra marca…')}</select>
+          <input class="input v-other" name="makeOther" maxlength="80" placeholder="Escribí la marca" value="${makeKnown ? '' : esc(make)}" ${makeKnown ? 'hidden' : ''}></label>
+        <label class="field"><span>Modelo *</span><select class="input" name="modelSel" ${make ? '' : 'disabled'}>${make ? vOpts(models, modelKnown ? model : VOTHER, 'Otro modelo…') : '<option value="" selected>Elegí la marca</option>'}</select>
+          <input class="input v-other" name="modelOther" maxlength="80" placeholder="Escribí el modelo" value="${modelKnown ? '' : esc(model)}" ${modelKnown && makeKnown ? 'hidden' : ''}></label>
+        <label class="field"><span>Año * <small class="muted">(desde ${MIN_YEAR})</small></span><select class="input" name="modelYear"><option value="" ${v?.model_year ? '' : 'selected'} disabled>Elegí…</option>${years.map((y) => `<option value="${y}" ${Number(v?.model_year) === y ? 'selected' : ''}>${y}</option>`).join('')}</select></label>`;
+}
+function vehicleColorField(v) {
+  const color = v?.color || '';
+  const known = !color || COLORS.includes(color);
+  return `<label class="field"><span>Color</span><select class="input" name="colorSel">${vOpts(COLORS, known ? color : VOTHER, 'Otro color…')}</select>
+          <input class="input v-other" name="colorOther" maxlength="40" placeholder="Escribí el color" value="${known ? '' : esc(color)}" ${known ? 'hidden' : ''}></label>`;
+}
+function bindVehicleCatalog($m, getCat) {
+  const mk = $m('[name=makeSel]'), md = $m('[name=modelSel]'), cl = $m('[name=colorSel]');
+  const mkO = $m('[name=makeOther]'), mdO = $m('[name=modelOther]'), clO = $m('[name=colorOther]');
+  const fillModels = () => {
+    if (!mk.value) { md.innerHTML = '<option value="" selected>Elegí la marca</option>'; md.disabled = true; mdO.hidden = true; return; }
+    md.disabled = false;
+    if (mk.value === VOTHER) { md.innerHTML = `<option value="${VOTHER}" selected>Otro modelo…</option>`; mdO.hidden = false; return; }
+    md.innerHTML = vOpts(modelsFor(getCat(), mk.value), '', 'Otro modelo…'); mdO.hidden = true; mdO.value = '';
+  };
+  mk.onchange = () => { mkO.hidden = mk.value !== VOTHER; if (!mkO.hidden) mkO.focus(); fillModels(); };
+  md.onchange = () => { mdO.hidden = md.value !== VOTHER; if (!mdO.hidden) mdO.focus(); };
+  cl.onchange = () => { clO.hidden = cl.value !== VOTHER; if (!clO.hidden) clO.focus(); };
+  const pick = (sel, other) => (sel.value === VOTHER ? other.value.trim() : sel.value || '');
+  return {
+    resetBrands() { mk.innerHTML = vOpts(brandsFor(getCat()), '', 'Otra marca…'); mkO.hidden = true; mkO.value = ''; fillModels(); },
+    make: () => pick(mk, mkO), model: () => pick(md, mdO), color: () => pick(cl, clO),
+  };
+}
+
 function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
   const edit = !!v;
   const f = (k) => esc(v?.[k] ?? '');
   const maxYear = new Date().getFullYear() + 1;
-  let pickT = null; let pickSeq = 0; let seatsTouched = edit;
+  let pickT = null; let pickSeq = 0; let seatsTouched = edit; let catalog = null;
   formModal({
     title: edit ? `Editar ${v.make} ${v.model}` : 'Nuevo vehículo',
     sub: edit ? `${esc(v.plate_number)} · ${esc(drvName(v))}` : driver ? `Para <b>${esc(drvName(driver))}</b>. Queda en revisión hasta aprobar su expediente.` : 'Elegí el conductor y completá los datos. Queda en revisión hasta aprobar su expediente.',
@@ -1742,25 +1786,25 @@ function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
       <div class="fm-section">Vehículo</div>
       ${edit ? '' : `<div class="field"><span>Categoría *</span><div class="segmented cat-seg" id="vf-cat">${Object.entries(CAT).map(([k, c]) => `<button type="button" data-cat="${k}" class="${k === 'auto' ? 'on' : ''}">${ic(c.icon, 16)} ${c.one}</button>`).join('')}</div><input type="hidden" name="category" id="category" value="auto"></div>`}
       <div class="fm-grid">
-        <label class="field"><span>Marca *</span><input class="input" name="make" value="${f('make')}" maxlength="80" placeholder="Toyota" list="veh-makes" autocomplete="off"></label>
-        <label class="field"><span>Modelo *</span><input class="input" name="model" value="${f('model')}" maxlength="80" placeholder="Vitz" autocomplete="off"></label>
-        <label class="field"><span>Año *</span><input class="input" name="modelYear" type="number" inputmode="numeric" min="1980" max="${maxYear}" value="${f('model_year')}" placeholder="2018"></label>
+        ${vehicleCatalogFields(v)}
         <label class="field"><span>Matrícula *</span><input class="input mono upper" name="plateNumber" value="${f('plate_number')}" maxlength="30" placeholder="ABC 123" autocomplete="off"></label>
-        <label class="field"><span>Color</span><input class="input" name="color" value="${f('color')}" maxlength="40" placeholder="Blanco" autocomplete="off"></label>
+        ${vehicleColorField(v)}
         <label class="field"><span>Asientos *</span><input class="input" name="seats" type="number" inputmode="numeric" min="1" max="60" value="${v?.seats ?? 4}"></label>
         <label class="field"><span>Titularidad</span><select class="input" name="ownership"><option value="">Sin indicar</option><option value="titular" ${v?.ownership === 'titular' ? 'selected' : ''}>Titular (a nombre del conductor)</option><option value="autorizado" ${v?.ownership === 'autorizado' ? 'selected' : ''}>Autorizado por el titular</option></select></label>
         <label class="field"><span>Nombre del titular</span><input class="input" name="ownerName" value="${f('owner_name')}" maxlength="150" autocomplete="off"></label>
         ${edit ? '' : `<label class="field"><span>Precio por km (opcional)</span><div class="unit-input"><span class="pre">₲</span><input type="number" name="pricePerKm" min="1" step="100" inputmode="numeric" placeholder="3.500"></div></label>`}
         <div class="field fm-switch"><span>Aire acondicionado</span><div class="row" style="gap:10px"><button type="button" class="switch ${v?.air_conditioning ? 'on' : ''}" id="vf-ac" role="switch" aria-checked="${!!v?.air_conditioning}" aria-label="Aire acondicionado"></button><small class="muted" id="vf-ac-t">${v?.air_conditioning ? 'Sí' : 'No'}</small></div></div>
-      </div>
-      <datalist id="veh-makes">${VEH_MAKES.map((m) => `<option value="${m}">`).join('')}</datalist>`,
+      </div>`,
     onOpen: ({ $m, el }) => {
+      catalog = bindVehicleCatalog($m, () => (edit ? v.category : $m('#category').value));
       const ac = $m('#vf-ac');
       ac.onclick = () => { const on = !ac.classList.contains('on'); ac.classList.toggle('on', on); ac.setAttribute('aria-checked', String(on)); $m('#vf-ac-t').textContent = on ? 'Sí' : 'No'; };
       $m('[name=seats]').addEventListener('input', () => { seatsTouched = true; });
       $$('[data-cat]', el).forEach((b) => { b.onclick = () => {
         $$('[data-cat]', el).forEach((x) => x.classList.toggle('on', x === b));
+        const changed = $m('#category').value !== b.dataset.cat;
         $m('#category').value = b.dataset.cat;
+        if (changed) catalog.resetBrands();
         if (!seatsTouched) $m('[name=seats]').value = SEATS_DEFAULT[b.dataset.cat];
       }; });
       const list = $m('#vf-dlist');
@@ -1783,7 +1827,7 @@ function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
               sel.hidden = false; picker.hidden = true;
               $m('#vf-driver-f').classList.remove('bad'); $m('#vf-driver-f .f-err')?.remove();
               $m('#vf-change').onclick = () => { $m('#driverId').value = ''; sel.hidden = true; picker.hidden = false; q.focus(); };
-              $m('[name=make]').focus();
+              $m('[name=makeSel]').focus();
             }; });
           } catch (e) { if (my === pickSeq) list.innerHTML = `<div class="picker-empty">${esc(errMsg(e))}</div>`; }
         };
@@ -1791,16 +1835,16 @@ function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
         q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(pickT); search(); } };
         search();
         setTimeout(() => q.focus(), 60);
-      } else setTimeout(() => $m('[name=make]').focus(), 60);
+      } else setTimeout(() => $m('[name=makeSel]').focus(), 60);
     },
     onSubmit: async ({ val, invalid }) => {
       const driverId = driver?.id || (edit ? v.driver_id : val('driverId'));
       if (!edit && !driverId) return invalid('driverId', 'Elegí el conductor.');
-      const make = val('make'); const model = val('model');
-      if (!make) return invalid('make', 'Ingresá la marca.');
-      if (!model) return invalid('model', 'Ingresá el modelo.');
+      const make = catalog.make(); const model = catalog.model();
+      if (!make) return invalid(catalog.make === '' ? 'makeOther' : 'makeSel', 'Elegí o escribí la marca.');
+      if (!model) return invalid('modelSel', 'Elegí o escribí el modelo.');
       const year = Number(val('modelYear'));
-      if (!Number.isInteger(year) || year < 1980 || year > maxYear) return invalid('modelYear', `Entre 1980 y ${maxYear}.`);
+      if (!Number.isInteger(year) || year < MIN_YEAR || year > maxYear) return invalid('modelYear', `Entre ${MIN_YEAR} y ${maxYear}.`);
       const plateNo = val('plateNumber').toUpperCase().replace(/\s+/g, '');
       if (plateNo.length < 4 || !/^[A-Z0-9-]+$/.test(plateNo)) return invalid('plateNumber', 'Matrícula inválida (letras y números, mínimo 4).');
       const seats = Number(val('seats'));
@@ -1808,7 +1852,7 @@ function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
       const ownership = val('ownership'); const ownerName = val('ownerName');
       if (ownerName && ownerName.length < 2) return invalid('ownerName', 'Muy corto.');
       if (ownership === 'autorizado' && !ownerName && !v?.owner_name) return invalid('ownerName', 'Indicá el nombre del titular.');
-      const color = val('color');
+      const color = catalog.color();
       const airConditioning = $('#vf-ac').classList.contains('on');
       if (edit) {
         const next = { make, model, modelYear: year, plateNumber: plateNo, color, seats, airConditioning, ownership, ownerName };

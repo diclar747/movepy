@@ -23,7 +23,7 @@ class LeadDto {
   @Matches(/^\+?\d[\d\s-]{7,18}$/, { message: 'Teléfono inválido' }) phone!: string;
   @IsString() @Length(2, 80) city!: string;
   @IsIn(['auto', 'moto']) category!: 'auto' | 'moto';
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1980) @Max(2100) vehicleYear?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }) @Max(2100) vehicleYear?: number;
   @IsOptional() @IsIn(['tiempo_completo', 'medio_tiempo', 'fines_de_semana']) availability?: string;
   /** Consentimiento explícito para ser contactado (casilla sin premarcar en la landing). */
   @Equals(true, { message: 'Necesitamos tu consentimiento para contactarte' }) consent!: boolean;

@@ -43,7 +43,7 @@ class CreateDriverDto extends ProfileFields {
 class VehicleFields {
   @IsOptional() @IsString() @Length(1, 80) make?: string;
   @IsOptional() @IsString() @Length(1, 80) model?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1980) @Max(2100) modelYear?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }) @Max(2100) modelYear?: number;
   @IsOptional() @IsString() @Length(4, 30) plateNumber?: string;
   @IsOptional() @IsString() @Length(1, 40) color?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60) seats?: number;
@@ -55,7 +55,7 @@ class CreateVehicleDto extends VehicleFields {
   @IsIn(['moto', 'auto', 'camioneta']) category!: string;
   @IsString() @Length(1, 80) declare make: string;
   @IsString() @Length(1, 80) declare model: string;
-  @Type(() => Number) @IsInt() @Min(1980) @Max(2100) declare modelYear: number;
+  @Type(() => Number) @IsInt() @Min(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }) @Max(2100) declare modelYear: number;
   @IsString() @Length(4, 30) declare plateNumber: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(60) declare seats: number;
   @IsOptional() @Type(() => Number) @Min(1) pricePerKm?: number;

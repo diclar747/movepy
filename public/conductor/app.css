@@ -709,3 +709,6 @@ textarea.dv-textarea { height: auto; min-height: 104px; }
 /* Selector Mapa/Satélite debajo de la tarjeta de estado */
 #map { --map-ctl-top: calc(env(safe-area-inset-top, 0px) + 172px); }
 
+
+/* catálogo de vehículos: campo de texto para "Otra marca / Otro modelo / Otro color" */
+.dv-other { margin-top: 6px; }

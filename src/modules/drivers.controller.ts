@@ -22,7 +22,7 @@ class VehicleDto {
   @IsIn(['moto', 'auto', 'camioneta']) category!: string;
   @IsString() @Length(1, 80) make!: string;
   @IsString() @Length(1, 80) model!: string;
-  @Type(() => Number) @IsInt() @Min(1980) @Max(2100) modelYear!: number;
+  @Type(() => Number) @IsInt() @Min(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }) @Max(2100) modelYear!: number;
   @IsString() @Length(4, 30) plateNumber!: string;
   @IsOptional() @IsString() color?: string;
   @Type(() => Number) @IsInt() @Min(1) @Max(60) seats!: number;
@@ -35,7 +35,7 @@ class VehicleUpdateDto {
   @IsOptional() @IsString() @Length(4, 30) plateNumber?: string;
   @IsOptional() @IsString() @Length(1, 80) make?: string;
   @IsOptional() @IsString() @Length(1, 80) model?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1980) @Max(2100) modelYear?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1998, { message: 'El año del vehículo debe ser 1998 o posterior' }) @Max(2100) modelYear?: number;
   @IsOptional() @IsString() color?: string;
   @IsOptional() @IsIn(['titular', 'autorizado']) ownership?: 'titular' | 'autorizado';
   @IsOptional() @IsString() @Length(2, 150) ownerName?: string;
