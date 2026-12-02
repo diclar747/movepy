@@ -33,6 +33,7 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/>',
   upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
@@ -134,14 +135,16 @@ const FLOWS = [
         acts: [tap(1200, '#app'), at(1350, (c) => c.cls('open'))],
       },
       {
-        t: 'Marcá dónde estás', d: 'Tocá el botón de ubicación: el mapa te encuentra al instante y ves los conductores cerca tuyo.', dur: 4800,
+        t: 'Marcá dónde estás y cuántos viajan', d: 'El mapa te ubica al instante. Elegí cuántas personas viajan (hasta 4 en auto) y te mostramos solo autos con lugar para todos.', dur: 5600,
         html: () => `<div class="sc p2">${map({ route: false, dest: false, me: true, near: true })}
           <div class="m-card p-search">${ic('search', 17)}<span>¿A dónde vas?</span></div>
           <div class="p-locate" id="loc">${ic('loc', 21)}</div>
           <div class="m-sheet"><i class="m-grab"></i><b class="m-h2">Hola, María</b>
             <div class="m-in" id="fromB"><small>Desde</small><span id="from"></span></div>
+            <div class="p-pax"><span>${ic('users', 16)} <b>¿Cuántos viajan?</b></span><div>${[1, 2, 3, 4].map((n) => `<i id="px${n}" class="${n === 1 ? 'on' : ''}">${n}</i>`).join('')}</div></div>
             <div class="p-hint">${ic('shield', 14)} <span>4 conductores verificados cerca tuyo</span></div></div></div>`,
-        acts: [tap(1000, '#loc'), at(1080, (c) => { c.cls('located'); c.focus('#fromB'); }), type(1400, '#from', 'Av. Mariscal López 1730', 1200)],
+        acts: [tap(1000, '#loc'), at(1080, (c) => { c.cls('located'); c.focus('#fromB'); }), type(1400, '#from', 'Av. Mariscal López 1730', 1200),
+          tap(3500, '#px2', (c) => { c.unc('on', '#px1'); c.cls('on', '#px2'); })],
       },
       {
         t: 'Elegí tu destino', d: 'Escribí a dónde vas: shoppings, la terminal, el aeropuerto o cualquier dirección de Paraguay.', dur: 5200,
@@ -153,13 +156,13 @@ const FLOWS = [
               <li id="s1">${ic('pin', 16)}<div><b>Shopping del Sol</b><small>Av. Aviadores del Chaco · Asunción</small></div></li>
               <li>${ic('pin', 16)}<div><b>Shopping Mariscal</b><small>Av. Mcal. López · Asunción</small></div></li>
               <li>${ic('pin', 16)}<div><b>Paseo La Galería</b><small>Av. Santa Teresa · Asunción</small></div></li></ul>
-            <div class="p-sum"><div><b>6,2 km · 14 min</b><small>Ruta real por calles</small></div><span class="m-chip">${ic('car', 14)} Auto</span></div></div></div>`,
+            <div class="p-sum"><div><b>6,2 km · 14 min</b><small>Ruta real por calles</small></div><span class="row g8"><span class="m-chip">${ic('users', 13)} 2</span><span class="m-chip">${ic('car', 14)} Auto</span></span></div></div></div>`,
         acts: [type(400, '#to', 'Shopping del', 1000), at(1500, (c) => c.cls('sug')), tap(2500, '#s1'), at(2620, (c) => { c.text('#to', 'Shopping del Sol'); c.q('#to').classList.remove('caret'); c.cls('routed'); })],
       },
       {
-        t: 'Compará y elegí conductor', d: 'Cada conductor pone su tarifa por km: ves el precio total, cuánto tarda en llegar, su auto y su calificación.', dur: 5000,
+        t: 'Compará y elegí conductor', d: 'Cada conductor pone su tarifa por km (puede variar según cuántos viajan): ves el precio total, cuánto tarda en llegar, su auto y su calificación.', dur: 5000,
         html: () => `<div class="sc p4"><div class="p4-map">${map({ route: 'show', vb: '18 98 244 261' })}</div>
-          <div class="m-sheet p4-sheet"><div class="row sb"><b class="m-h2">Elegí tu conductor</b><small class="m-sub">3 disponibles</small></div>
+          <div class="m-sheet p4-sheet"><div class="row sb"><b class="m-h2">Elegí tu conductor</b><small class="m-sub">${ic('users', 12)} para 2 personas</small></div>
             <div class="p-sort"><span class="on">Recomendados</span><span>Más barato</span><span>Más cerca</span></div>
             ${DRIVERS.map((d, i) => `<div class="p-drv" id="d${i}" style="--i:${i}"><div class="av" style="background:${d.c}">${d.ini}</div><div class="in"><b>${d.n}</b><small>${d.car} · ★ ${d.r}</small><small>${ic('clock', 11)} ${d.eta} · ${d.km}</small></div><b class="fare">${d.fare}</b></div>`).join('')}
             <div class="m-btn p4-go" id="go">Continuar con Carlos · ₲ 28.500</div></div></div>`,
@@ -249,15 +252,16 @@ const FLOWS = [
           at(2700, (c) => { c.focus('#fnB'); c.type('#fn', '12/05/1990', 500); }), tap(3500, '#gH', (c) => c.cls('on', '#gH')), tap(4300, '#nx')],
       },
       {
-        t: 'Registrá tu vehículo', d: 'Elegí auto o moto y completá marca, modelo, año, color y chapa desde el catálogo.', dur: 5000,
+        t: 'Registrá tu vehículo', d: 'Elegí auto o moto, completá marca, modelo, año, color y chapa, e indicá cuántos pasajeros podés llevar.', dur: 5600,
         html: () => `<div class="sc c4 m-pad">${wiz(1)}<b class="m-h">Tu vehículo</b>
           <div class="seg2 big"><span id="tA">${ic('car', 17)} Auto</span><span>${ic('moto', 17)} Moto</span></div>
           <div class="g2"><div class="m-in sel" id="mkB"><small>Marca</small><span id="mk"></span></div><div class="m-in sel" id="mdB"><small>Modelo</small><span id="md"></span></div>
             <div class="m-in sel" id="yrB"><small>Año</small><span id="yr"></span></div><div class="m-in" id="plB"><small>Chapa</small><span id="pl"></span></div></div>
           <small class="m-sec">Color</small><div class="sw">${['#ffffff', '#1f2937', '#9ca3af', '#b91c1c', '#1d4ed8'].map((c, i) => `<i ${i ? '' : 'id="swW"'} style="--c:${c}"></i>`).join('')}</div>
+          <small class="m-sec">¿Cuántos pasajeros llevás?</small><div class="seg2 seats">${[1, 2, 3, 4].map((n) => `<span id="st${n}">${ic('users', 13)} ${n}</span>`).join('')}</div>
           <div class="m-btn" id="nx">Siguiente ${ic('arrow', 16)}</div></div>`,
         acts: [tap(700, '#tA', (c) => c.cls('on', '#tA')), at(1100, (c) => { c.focus('#mkB'); c.fill('#mk', 'Toyota'); }), at(1600, (c) => { c.focus('#mdB'); c.fill('#md', 'Vitz'); }), at(2100, (c) => { c.focus('#yrB'); c.fill('#yr', '2018'); }),
-          tap(2800, '#swW', (c) => c.cls('on', '#swW')), at(3100, (c) => { c.focus('#plB'); c.type('#pl', 'ABC 123', 600); }), tap(4200, '#nx')],
+          tap(2800, '#swW', (c) => c.cls('on', '#swW')), at(3100, (c) => { c.focus('#plB'); c.type('#pl', 'ABC 123', 600); }), tap(4100, '#st4', (c) => c.cls('on', '#st4')), tap(4900, '#nx')],
       },
       {
         t: 'Subí documentos y fotos', d: 'Cédula, registro, cédula verde, habilitación, seguro y fotos del vehículo con la chapa visible.', dur: 5600,
@@ -267,15 +271,16 @@ const FLOWS = [
         acts: [...[0, 1, 2, 3, 4].map((i) => at(400 + i * 420, (c) => c.cls('ok', `#dc${i}`))), at(3000, (c) => c.cls('photos'))],
       },
       {
-        t: 'Poné tu tarifa y enviá', d: 'Elegí tu precio por km dentro del rango de tu categoría, aceptá los términos y enviá todo a revisión.', dur: 5200,
+        t: 'Poné tu tarifa y enviá', d: 'Elegí tu precio por km y, si querés, uno distinto para 2, 3 o 4 personas. Aceptá los términos y enviá todo a revisión.', dur: 5600,
         html: () => `<div class="sc c6 m-pad">${wiz(5)}<b class="m-h">Tu tarifa por km</b><small class="m-sub">Entre ₲ 2.500 y ₲ 10.000 para autos</small>
           <div class="c6-st"><span>${ic('minus', 18, 2.6)}</span><b id="fare">₲ 3.500</b><span id="pl">${ic('plus', 18, 2.6)}</span></div>
           <div class="m-card c6-ex"><small class="m-sec">Ejemplo: viaje de 6 km</small><div class="row sb"><span>El pasajero paga</span><b id="exP">₲ 21.000</b></div><div class="row sb"><span>Vos ganás (87,5 %)</span><b id="exG" class="g">₲ 18.375</b></div></div>
+          <div class="c6-pax"><small class="m-sec">${ic('users', 12)} Si viajan más personas</small><div>${[['2', '₲ 5.000'], ['3', '₲ 6.500'], ['4', '₲ 8.000']].map(([n, p]) => `<span id="pp${n}"><em>${n} pers.</em><b>${p}</b></span>`).join('')}</div></div>
           <div class="c6-chk" id="tc"><i>${ic('check', 12, 3.4)}</i><span>Acepto los Términos y Condiciones para conductores</span></div>
           <div class="m-btn" id="snd">${ic('check', 16)} Enviar a revisión</div>
           <div class="m-done c6-rev"><div class="ok wait">${ic('clock', 32, 2.2)}</div><b>¡Enviado a revisión!</b><span>Revisamos tus documentos y tu vehículo. Te avisamos con una notificación apenas estés habilitado.</span>
             <div class="chips"><i>${ic('check', 11, 3)} Datos</i><i>${ic('check', 11, 3)} Documentos</i><i>${ic('check', 11, 3)} Fotos</i><i class="w">${ic('clock', 11, 2.6)} Revisión</i></div></div></div>`,
-        acts: [tap(900, '#pl', (c) => { c.fill('#fare', '₲ 4.000'); c.fill('#exP', '₲ 24.000'); c.fill('#exG', '₲ 21.000'); }), tap(2000, '#tc', (c) => c.cls('on', '#tc')), tap(2900, '#snd'), at(3050, (c) => c.cls('review'))],
+        acts: [tap(900, '#pl', (c) => { c.fill('#fare', '₲ 4.000'); c.fill('#exP', '₲ 24.000'); c.fill('#exG', '₲ 21.000'); }), at(1500, (c) => c.cls('paxon')), tap(2500, '#tc', (c) => c.cls('on', '#tc')), tap(3400, '#snd'), at(3550, (c) => c.cls('review'))],
       },
       {
         t: '¡Habilitado! Conectate', d: 'Te avisamos cuando aprobamos tu vehículo. Activá “En línea” y empezá a recibir viajes cerca tuyo.', dur: 5000,
@@ -302,14 +307,14 @@ const FLOWS = [
       {
         t: 'Te llega la solicitud', d: 'Suena, vibra y aparece arriba de la pantalla, incluso con el teléfono bloqueado. Tocala para abrirla.', dur: 4400, dark: true,
         html: () => `<div class="sc d2"><div class="ls-time"><small>martes, 1 de diciembre</small><b>14:19</b></div>
-          ${notif('nt', APP_C, 'MovePy Conductor', '<b>🚗 Nueva solicitud de viaje</b><br>María G. · ₲ 28.500 · 6,2 km. Tocá para ver y aceptar (tenés 5 min).', 'ls')}
+          ${notif('nt', APP_C, 'MovePy Conductor', '<b>🚗 Nueva solicitud de viaje</b><br>María G. · 2 personas · ₲ 28.500 · 6,2 km. Tocá para ver y aceptar (tenés 5 min).', 'ls')}
           <div class="ls-bot"><i>${ic('flag', 18)}</i><i>${ic('camera', 18)}</i></div><div class="ls-off"></div></div>`,
         acts: [at(900, (c) => { c.cls('wake'); c.cls('show', '#nt'); c.buzz(); }), at(1700, (c) => c.buzz()), tap(3000, '#nt'), at(3150, (c) => { c.cls('open'); c.sb.classList.remove('lt'); })],
       },
       {
         t: 'Aceptá en 5 minutos', d: 'Antes de aceptar ves al pasajero, el recorrido, la distancia y lo que ganás.', dur: 4600,
         html: () => `<div class="sc d3"><div class="p4-map">${map({ route: 'show', approach: true, car: [260, 420], vb: '40 230 250 268' })}</div>
-          <div class="m-sheet d3-sheet"><div class="row g10"><div class="ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle id="rg" class="fgc" cx="22" cy="22" r="19" pathLength="1"/></svg><b id="tm">5:00</b></div><span><b class="m-h2">Nueva solicitud</b><small class="m-sub">Auto · a 1,2 km de vos</small></span></div>
+          <div class="m-sheet d3-sheet"><div class="row g10"><div class="ring"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="19"/><circle id="rg" class="fgc" cx="22" cy="22" r="19" pathLength="1"/></svg><b id="tm">5:00</b></div><span><b class="m-h2">Nueva solicitud</b><small class="m-sub">Auto · a 1,2 km de vos</small></span><span class="d3-pax">${ic('users', 14)} 2</span></div>
             <div class="p-drv"><div class="av" style="background:#e0597a">M</div><div class="in"><b>María G.</b><small>★ 4,8 · 23 viajes</small></div></div>
             <div class="p-tl"><span><i class="o"></i>Av. Mariscal López 1730</span><span><i class="d"></i>Shopping del Sol</span></div>
             <div class="d3-m"><div><small>Cobrás</small><b>₲ 28.500</b></div><div><small>Ganás</small><b class="g">₲ 24.938</b></div><div><small>Viaje</small><b>6,2 km</b></div></div>

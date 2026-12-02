@@ -48,6 +48,14 @@ const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p
 /** Posición demo por defecto: Asunción centro. */
 const DEMO_POS = { lat: -25.2832, lng: -57.6445 };
 const LIMITS = { auto: [2500, 10000], moto: [1500, 6000] };
+/** Rango por km de 1 persona para la categoría. */
+const limitsOf = (cat) => { const l = S.me?.pricingLimits?.[cat]; return l ? [l.minPerKm, l.maxPerKm] : LIMITS[cat]; };
+/** Rango por km para N personas (2, 3, 4…). */
+const paxLimitOf = (cat, n) => { const l = S.me?.pricingLimitsPax?.[cat]?.[String(n)]; return l ? [l.minPerKm, l.maxPerKm] : null; };
+/** Máximo de pasajeros que admite MovePy por categoría (moto 1). */
+const maxSeatsOf = (cat) => (cat === 'moto' ? 1 : Math.max(1, ...Object.keys(S.me?.pricingLimitsPax?.[cat] || { 4: 1 }).map(Number).filter((n) => n > 0)));
+const seatsOf = (v) => (v?.category === 'moto' ? 1 : Number(v?.seats) || 4);
+const paxText = (n) => `${n} ${n === 1 ? 'persona' : 'personas'}`;
 const CATEGORY = { auto: 'Auto', moto: 'Moto', camioneta: 'Camioneta' };
 const DOC_NAMES = {
   cedula: 'Cédula de identidad', licencia: 'Registro de conducir', cedula_verde: 'Cédula verde del vehículo',
@@ -629,7 +637,7 @@ function tripFromMe(at) {
   return {
     id: at.trip_id, status: at.status, bookingId: at.booking_id,
     pickup: pt(at.pickup_lat, at.pickup_lng), destination: pt(at.dest_lat, at.dest_lng),
-    fare: Number(at.fare), passenger: at.passenger_first_name || 'Pasajero',
+    fare: Number(at.fare), passenger: at.passenger_first_name || 'Pasajero', passengers: Number(at.passengers) || 1,
     distanceM: Number(at.distance_m) || 0, durationS: Number(at.duration_s) || 0,
     legFrom: { ...S.pos }, arrivedAt: at.status === 'driver_arrived' ? Date.now() : null,
   };
@@ -638,7 +646,7 @@ function offerFromMe(po, skew = 0) {
   return {
     bookingId: po.booking_id, fare: Number(po.fare), expiresAt: po.expires_at, ttl: Number(po.ttl_s) || S.me?.offerTtlS || 300, skew,
     pickup: pt(po.pickup_lat, po.pickup_lng), destination: pt(po.dest_lat, po.dest_lng),
-    distanceM: Number(po.distance_m) || 0, durationS: Number(po.duration_s) || 0, passenger: po.passenger_first_name || null,
+    distanceM: Number(po.distance_m) || 0, durationS: Number(po.duration_s) || 0, passenger: po.passenger_first_name || null, passengers: Number(po.passengers) || 1,
   };
 }
 
@@ -852,7 +860,7 @@ function onEvent(ev, d = {}) {
       showOffer({
         bookingId: d.bookingId, fare: Number(d.fare), expiresAt: d.expiresAt, ttl: Number(d.offerTtlS) || 300, skew: serverNow - Date.now(),
         pickup: pt(d.pickup.lat, d.pickup.lng), destination: pt(d.destination.lat, d.destination.lng),
-        distanceM: Number(d.distanceM) || 0, durationS: Number(d.durationS) || 0, passenger: d.passengerFirstName || null,
+        distanceM: Number(d.distanceM) || 0, durationS: Number(d.durationS) || 0, passenger: d.passengerFirstName || null, passengers: Number(d.passengers) || 1,
       });
       bumpInbox();
       break;
@@ -1213,6 +1221,7 @@ function renderOffer() {
         <div class="dv-offer-head">
           <div class="grow">
             <div class="dv-kicker"><span class="dv-live"></span>Nueva solicitud · ${cat}</div>
+            <div class="dv-pax-count ${(o.passengers || 1) > 1 ? 'many' : ''}">${icon('users', 16)} <b>${paxText(o.passengers || 1)}</b></div>
             <div class="dv-offer-fare num">${gs(o.fare)}</div>
             <div class="dv-offer-sub">${icon('shield', 14)} Tarifa cerrada · pago ya confirmado</div>
           </div>
@@ -1284,7 +1293,7 @@ async function acceptOffer(btn) {
       S.offer = null; root.classList.remove('dv-has-offer'); $('#overlay').innerHTML = '';
       S.trip = {
         id: r.tripId, status: r.tripStatus || 'accepted', bookingId: o.bookingId, pickup: o.pickup, destination: o.destination,
-        fare: o.fare, passenger: o.passenger || 'Pasajero', distanceM: o.distanceM, durationS: o.durationS, legFrom: { ...S.pos }, arrivedAt: null,
+        fare: o.fare, passenger: o.passenger || 'Pasajero', passengers: o.passengers || 1, distanceM: o.distanceM, durationS: o.durationS, legFrom: { ...S.pos }, arrivedAt: null,
       };
       sock?.subscribeTrip(r.tripId);
       syncFocus(); renderHome();
@@ -1353,7 +1362,7 @@ function renderTrip(top, sheet) {
     </div>
     <div class="dv-pax-row">
       <div class="avatar">${esc(initials(t.passenger))}</div>
-      <div class="grow"><div class="strong">${esc(t.passenger)}</div><div class="xs muted">${km(t.distanceM)} · ${mins(t.durationS)} de viaje</div></div>
+      <div class="grow"><div class="strong">${esc(t.passenger)}</div><div class="xs muted">${(t.passengers || 1) > 1 ? `<b class="dv-pax-inline">${icon('users', 12)} ${paxText(t.passengers)}</b> · ` : ''}${km(t.distanceM)} · ${mins(t.durationS)} de viaje</div></div>
       <div class="dv-trip-fare"><b class="num">${gs(t.fare)}</b><span>tarifa cerrada</span></div>
       <button class="btn icon round soft" id="callPax" type="button" aria-label="Llamar al pasajero">${icon('phone', 18)}</button>
     </div>
@@ -2056,13 +2065,12 @@ function renderVehicleForm(el, v = null) {
       ${edit ? '' : `<div class="field"><span>Categoría</span><div class="segmented dv-seg" id="vCat">${[['auto', 'Auto'], ['moto', 'Moto']].map(([k, l]) => `<button type="button" data-c="${k}" class="${k === 'auto' ? 'on' : ''}">${vehicleIcon(k, 18)} ${l}</button>`).join('')}</div></div>`}
       ${vehicleCatalogFields(v)}
       <label class="field"><span>Matrícula</span><input class="input dv-plate-input" name="plateNumber" required value="${val('plate_number')}" placeholder="ABC 123" autocapitalize="characters"></label>
-      ${edit ? '' : `<div class="dv-price-2">
-        <label class="field"><span>Asientos</span><input class="input num" name="seats" inputmode="numeric" value="4"></label>
-        <label class="dv-check sm" id="acField" style="align-self:end;padding-bottom:12px"><input type="checkbox" name="airConditioning" checked><span class="dv-box">${icon('check', 14)}</span><span>Aire acondicionado</span></label>
-      </div>`}
+      <div class="field" id="seatsField" ${v?.category === 'moto' ? 'hidden' : ''}><span>¿Cuántos pasajeros podés llevar? <small class="muted">sin contarte a vos</small></span>
+        <div class="segmented dv-seg dv-seats" id="vSeats">${Array.from({ length: Math.max(maxSeatsOf('auto'), v ? seatsOf(v) : 1) }, (_, i) => i + 1).map((n) => `<button type="button" data-s="${n}" class="${(v ? seatsOf(v) : Math.min(4, maxSeatsOf('auto'))) === n ? 'on' : ''}">${icon('users', 14)} ${n}</button>`).join('')}</div></div>
+      ${edit ? '' : `<label class="dv-check sm" id="acField"><input type="checkbox" name="airConditioning" checked><span class="dv-box">${icon('check', 14)}</span><span>Aire acondicionado</span></label>`}
       <div class="field"><span>¿Sos el titular?</span><div class="segmented dv-seg" id="vOwn">${[['titular', 'Soy el titular'], ['autorizado', 'Autorizado por el titular']].map(([k, l]) => `<button type="button" data-o="${k}" class="${(v?.ownership || 'titular') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <label class="field" id="ownerField" ${(v?.ownership || 'titular') === 'autorizado' ? '' : 'hidden'}><span>Nombre del titular</span><input class="input" name="ownerName" value="${val('owner_name')}" placeholder="Nombre y apellido del titular"></label>
-      ${edit ? `<div class="dv-callout warn">${icon('alert', 18)}<span>Si cambiás matrícula, marca, modelo, año o titular, el vehículo <b>vuelve a revisión</b> y no recibirá viajes hasta que MovePy lo apruebe de nuevo.</span></div>` : ''}
+      ${edit ? `<div class="dv-callout warn">${icon('alert', 18)}<span>Si cambiás matrícula, marca, modelo, año, titular o subís la cantidad de pasajeros, el vehículo <b>vuelve a revisión</b> y no recibirá viajes hasta que MovePy lo apruebe de nuevo.</span></div>` : ''}
       <p class="dv-field-err" id="vErr"></p>
       <button class="btn primary lg block" type="submit">${edit ? 'Guardar cambios' : `Continuar ${icon('arrow-right', 18)}`}</button>
     </form>`;
@@ -2074,11 +2082,13 @@ function renderVehicleForm(el, v = null) {
 }
 function bindVehicleForm(scope, v) {
   let cat = v?.category || 'auto'; let own = v?.ownership || 'titular';
+  let seats = v ? seatsOf(v) : Math.min(4, maxSeatsOf('auto'));
+  $$('#vSeats button', scope).forEach((b) => b.addEventListener('click', () => { seats = +b.dataset.s; $$('#vSeats button', scope).forEach((x) => x.classList.toggle('on', x === b)); }));
   const catalog = bindCatalogFields(scope, () => cat);
   $$('#vCat button', scope).forEach((b) => b.addEventListener('click', () => { const changed = cat !== b.dataset.c; cat = b.dataset.c; $$('#vCat button', scope).forEach((x) => x.classList.toggle('on', x === b));
     if (changed) catalog.resetBrands();
     const ac = $('#acField', scope); if (ac) ac.style.visibility = cat === 'moto' ? 'hidden' : '';
-    const seats = $('[name=seats]', scope); if (seats) seats.value = cat === 'moto' ? '1' : '4';
+    const sf = $('#seatsField', scope); if (sf) sf.hidden = cat === 'moto';
   }));
   $$('#vOwn button', scope).forEach((b) => b.addEventListener('click', () => { own = b.dataset.o; $$('#vOwn button', scope).forEach((x) => x.classList.toggle('on', x === b)); $('#ownerField', scope).hidden = own !== 'autorizado'; }));
   const plate = $('[name=plateNumber]', scope);
@@ -2098,7 +2108,7 @@ function bindVehicleForm(scope, v) {
     if (errs.length) { $('#vErr', scope).textContent = `Completá ${errs.join(', ')}.`; return; }
     const btn = e.submitter || $('button[type=submit]', e.target);
     if (!v) {
-      Object.assign(body, { category: cat, seats: Number(f.get('seats')) || (cat === 'moto' ? 1 : 4), airConditioning: cat === 'moto' ? false : !!f.get('airConditioning') });
+      Object.assign(body, { category: cat, seats: cat === 'moto' ? 1 : seats, airConditioning: cat === 'moto' ? false : !!f.get('airConditioning') });
       withBusy(btn, async () => {
         const created = await api.post('/vehicles', body);
         await refreshStats();
@@ -2109,7 +2119,8 @@ function bindVehicleForm(scope, v) {
       return;
     }
     // Edición: solo los campos que cambiaron.
-    const map0 = { make: v.make, model: v.model, modelYear: v.model_year, color: v.color || undefined, plateNumber: v.plate_number, ownership: v.ownership || 'titular', ownerName: v.owner_name || undefined };
+    if (cat !== 'moto') body.seats = seats;
+    const map0 = { make: v.make, model: v.model, modelYear: v.model_year, color: v.color || undefined, plateNumber: v.plate_number, ownership: v.ownership || 'titular', ownerName: v.owner_name || undefined, seats: seatsOf(v) };
     const changed = Object.fromEntries(Object.entries(body).filter(([k, x]) => x !== undefined && String(x) !== String(map0[k] ?? '')));
     if (!Object.keys(changed).length) { closeModal(); return; }
     withBusy(btn, async () => {
@@ -2179,7 +2190,7 @@ async function renderVehicleDetail(el, fetch) {
           <div class="grow">
             <div class="row" style="--gap:6px">${vBadge(V.status)}<span class="badge brand plain">${CATEGORY[V.category] || V.category}</span></div>
             <h2>${esc(V.make)} ${esc(V.model)}</h2>
-            <p>${esc([V.modelYear, V.color, V.seats ? `${V.seats} asientos` : null].filter(Boolean).join(' · '))}</p>
+            <p>${esc([V.modelYear, V.color, V.seats ? `${V.seats} ${V.seats === 1 ? 'pasajero' : 'pasajeros'}` : null].filter(Boolean).join(' · '))}</p>
           </div>
         </div>
         <div class="dv-veh-foot"><div><span class="dv-veh-l">Matrícula</span>${plateHtml(V.plate)}</div>
@@ -2264,21 +2275,28 @@ function declarationSection(D) {
 
 const plateHtml = (p = '') => { const s = String(p).toUpperCase(); return `<div class="dv-plate" aria-label="Matrícula ${esc(s)}"><span>PARAGUAY</span><b>${esc(s.replace(/^([A-Z]+)(\d+)$/, '$1 $2'))}</b></div>`; };
 const fareFor = (m, p) => Math.ceil(Math.max(p.pickup + (m / 1000) * p.ppk, p.min) / 100) * 100;
+/** Cantidades de personas con precio propio para este vehículo (2 … lugares). */
+const paxCounts = (v) => Array.from({ length: Math.max(0, Math.min(seatsOf(v), maxSeatsOf(v.category)) - 1) }, (_, i) => i + 2);
 function pricingSection(v) {
-  const lim = LIMITS[v.category];
+  const lim = limitsOf(v.category);
+  const counts = paxCounts(v);
   return `<form class="card pad stack dv-pricing" id="pricing" novalidate>
     <div><div class="card-title">Tu tarifa</div><div class="xs muted">Vos definís tu precio dentro de los límites de MovePy${lim ? ` (${CATEGORY[v.category]}: ${gs(lim[0])} a ${gs(lim[1])} por km)` : ''}.</div></div>
-    ${priceField('ppk', 'Precio por km', v.price_per_km, '/km', 100)}
+    ${priceField('ppk', counts.length ? 'Precio por km · 1 persona' : 'Precio por km', v.price_per_km, '/km', 100)}
+    ${counts.length ? `<div class="dv-pax-prices">
+      <div class="dv-pax-head">${icon('users', 18)}<div><b>Si viajan más personas</b><span class="xs muted">Precio por km según cuántos suben. Vacío = cobrás lo mismo que 1 persona.</span></div></div>
+      ${counts.map((n) => { const pl = paxLimitOf(v.category, n); return priceField(`p${n}`, `${n} personas${pl ? ` <small class="muted">${gs(pl[0])} a ${gs(pl[1])}</small>` : ''}`, v.price_per_km_by_pax?.[n] ?? null, '/km', 500, 'Igual que 1'); }).join('')}
+    </div>` : ''}
     <div class="dv-price-2">${priceField('min', 'Tarifa mínima', v.minimum_fare, '', 1000)}${priceField('pickup', 'Cargo de recogida', v.pickup_fee, '', 500)}</div>
     <div class="dv-preview" id="preview"></div>
     <p class="dv-field-err" id="priceErr"></p>
     <button class="btn primary lg block" id="savePrice" type="submit" disabled>Guardar tarifa</button>
   </form>`;
 }
-function priceField(id, label, value, suffix, step) {
+function priceField(id, label, value, suffix, step, placeholder = '') {
   return `<label class="field"><span>${label}</span><div class="input-group dv-price">
     <button type="button" class="dv-step" data-f="${id}" data-d="-${step}" aria-label="Restar">−</button>
-    <span class="dv-cur">₲</span><input class="input num" id="f_${id}" inputmode="numeric" value="${value != null ? nf.format(value) : ''}">${suffix ? `<span class="dv-suffix">${suffix}</span>` : ''}
+    <span class="dv-cur">₲</span><input class="input num" id="f_${id}" inputmode="numeric" value="${value != null ? nf.format(value) : ''}" placeholder="${placeholder}">${suffix ? `<span class="dv-suffix">${suffix}</span>` : ''}
     <button type="button" class="dv-step" data-f="${id}" data-d="${step}" aria-label="Sumar">+</button></div></label>`;
 }
 
@@ -2393,30 +2411,38 @@ function openEditVehicle(v) {
 }
 
 function bindPricing(el, v) {
-  const form = $('#pricing', el); const get = (id) => Number(digits($(`#f_${id}`, form).value));
-  const orig = { ppk: v.price_per_km ?? 0, min: v.minimum_fare ?? 0, pickup: v.pickup_fee ?? 0 };
-  const lim = LIMITS[v.category];
+  const form = $('#pricing', el); const get = (id) => Number(digits($(`#f_${id}`, form)?.value || ''));
+  const counts = paxCounts(v);
+  const paxOf = () => Object.fromEntries(counts.map((n) => [n, get(`p${n}`)]));
+  const orig = { ppk: v.price_per_km ?? 0, min: v.minimum_fare ?? 0, pickup: v.pickup_fee ?? 0, pax: JSON.stringify(Object.fromEntries(counts.map((n) => [n, Number(v.price_per_km_by_pax?.[n]) || 0]))) };
+  const lim = limitsOf(v.category);
   const update = () => {
     const p = { ppk: get('ppk'), min: get('min'), pickup: get('pickup') };
-    const changed = p.ppk !== orig.ppk || p.min !== orig.min || p.pickup !== orig.pickup;
+    const pax = paxOf();
+    const changed = p.ppk !== orig.ppk || p.min !== orig.min || p.pickup !== orig.pickup || JSON.stringify(pax) !== orig.pax;
     const fare = fareFor(5000, p);
-    $('#preview', form).innerHTML = `<div class="icon-tile">${icon('route', 18)}</div><div class="grow"><div class="xs muted">Ejemplo: viaje de 5 km</div><div class="strong num">${gs(fare)} <span class="muted small">· vos recibís ${gs(earningOf(fare))}</span></div></div>`;
-    const warn = lim && p.ppk && (p.ppk < lim[0] || p.ppk > lim[1]) ? `Fuera del rango permitido (${gs(lim[0])} a ${gs(lim[1])} por km)` : '';
+    const rows = counts.map((n) => { const f2 = fareFor(5000, { ...p, ppk: pax[n] || p.ppk }); return `<span>${paxText(n)}</span><b class="num">${gs(f2)}</b><em class="num">vos ${gs(earningOf(f2))}</em>`; }).join('');
+    $('#preview', form).innerHTML = `<div class="icon-tile">${icon('route', 18)}</div><div class="grow"><div class="xs muted">Ejemplo: viaje de 5 km</div>${rows ? '' : `<div class="strong num">${gs(fare)} <span class="muted small">· vos recibís ${gs(earningOf(fare))}</span></div>`}${rows ? `<div class="dv-pax-preview"><span>1 persona</span><b class="num">${gs(fare)}</b><em class="num">vos ${gs(earningOf(fare))}</em>${rows}</div>` : ''}</div>`;
+    const paxWarn = counts.map((n) => { const pl = paxLimitOf(v.category, n); return pax[n] && pl && (pax[n] < pl[0] || pax[n] > pl[1]) ? `${paxText(n)}: entre ${gs(pl[0])} y ${gs(pl[1])} por km` : ''; }).filter(Boolean).join(' · ');
+    const warn = (lim && p.ppk && (p.ppk < lim[0] || p.ppk > lim[1]) ? `Fuera del rango permitido (${gs(lim[0])} a ${gs(lim[1])} por km)` : '') || paxWarn;
     $('#priceErr', form).textContent = warn; $('#priceErr', form).classList.toggle('soft', !!warn);
     $('#savePrice', form).disabled = !changed || !p.ppk;
   };
   $$('.dv-price input', form).forEach((i) => i.addEventListener('input', () => { const n = Number(digits(i.value)); i.value = digits(i.value) ? nf.format(n) : ''; update(); }));
   $$('.dv-step', form).forEach((b) => b.addEventListener('click', () => {
-    const i = $(`#f_${b.dataset.f}`, form); const n = Math.max(0, Number(digits(i.value)) + Number(b.dataset.d)); i.value = nf.format(n); update();
+    const i = $(`#f_${b.dataset.f}`, form);
+    // Precio por cantidad vacío: el + arranca desde la tarifa de 1 persona.
+    const base = digits(i.value) ? Number(digits(i.value)) : b.dataset.f.startsWith('p') ? get('ppk') : 0;
+    const n = Math.max(0, base + Number(b.dataset.d)); i.value = n ? nf.format(n) : ''; update();
   }));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     withBusy($('#savePrice', form), async () => {
-      const body = { pricePerKm: get('ppk'), minimumFare: get('min'), pickupFee: get('pickup') };
+      const body = { pricePerKm: get('ppk'), minimumFare: get('min'), pickupFee: get('pickup'), ...(counts.length ? { pricePerKmByPax: Object.fromEntries(counts.map((n) => [n, get(`p${n}`) || null])) } : {}) };
       try {
         const r = await api.put(`/vehicles/${v.id}/pricing`, body);
-        Object.assign(v, { price_per_km: r.price_per_km, minimum_fare: r.minimum_fare, pickup_fee: r.pickup_fee });
-        Object.assign(orig, { ppk: r.price_per_km, min: r.minimum_fare, pickup: r.pickup_fee });
+        Object.assign(v, { price_per_km: r.price_per_km, minimum_fare: r.minimum_fare, pickup_fee: r.pickup_fee, price_per_km_by_pax: r.price_per_km_by_pax || {} });
+        Object.assign(orig, { ppk: r.price_per_km, min: r.minimum_fare, pickup: r.pickup_fee, pax: JSON.stringify(Object.fromEntries(counts.map((n) => [n, Number(r.price_per_km_by_pax?.[n]) || 0]))) });
         toast('Tarifa actualizada. Se aplica a las próximas cotizaciones.', 'success');
         update();
       } catch (err) { $('#priceErr', form).textContent = err.message; $('#priceErr', form).classList.remove('soft'); throw err; }

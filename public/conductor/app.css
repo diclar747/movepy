@@ -319,6 +319,23 @@
 .dv-price-2 .dv-price .input { font-size: 15px; }
 .dv-preview { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
 .dv-preview .icon-tile { width: 38px; height: 38px; border-radius: 12px; }
+
+/* Precio por km según cuántas personas viajan */
+.dv-pax-prices { display: grid; gap: 10px; padding: 12px; border-radius: 16px; border: 1px dashed var(--brand-200, var(--line)); background: var(--brand-50); }
+.dv-pax-head { display: flex; gap: 10px; align-items: flex-start; color: var(--brand-700); }
+.dv-pax-head > div { display: grid; gap: 2px; color: var(--ink); }
+.dv-pax-head b { font-size: 14.5px; }
+.dv-pax-prices .field > span small { font-weight: 600; margin-left: 4px; }
+.dv-pax-prices .input::placeholder { color: var(--ink-3); font-weight: 600; font-size: 14px; }
+.dv-pax-preview { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 12px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); }
+.dv-pax-preview b { color: var(--ink); }
+.dv-pax-preview em { font-style: normal; color: var(--success, #0f9f67); font-weight: 600; text-align: right; }
+.dv-seats button { gap: 4px; }
+/* Oferta: cuántas personas suben (destacado si son 2 o más) */
+.dv-pax-count { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 11px; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font-size: 13px; }
+.dv-pax-count.many { background: #f2a93b; color: #3b2603; box-shadow: 0 6px 16px -8px rgba(0,0,0,.4); }
+.dv-pax-count b { font-weight: 800; }
+.dv-pax-inline { display: inline-flex; align-items: center; gap: 3px; color: var(--brand-700); }
 .dv-field-err { font-size: 12.5px; color: var(--danger); font-weight: 600; min-height: 0; }
 .dv-field-err:empty { display: none; }
 .dv-field-err.soft { color: var(--warning); }

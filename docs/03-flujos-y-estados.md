@@ -10,6 +10,13 @@
 7. Tras verificar el pago en backend, crea solicitud y notifica al conductor.
 8. Si el conductor rechaza o vence el tiempo, liberar bloqueo y aplicar política de reembolso/nueva búsqueda.
 
+### Cantidad de pasajeros
+- El pasajero indica cuántos viajan (`passengers`, 1 por defecto). En moto siempre 1; en auto hasta el máximo que definen las filas de `pricing_limits_pax` (hoy 4).
+- `vehicles.seats` = pasajeros que lleva el vehículo, sin contar al conductor. Solo se ofrecen vehículos con `seats >= passengers`. Subir los lugares manda el vehículo a revisión; bajarlos borra los precios de las cantidades que ya no entran.
+- Tarifa por km para N personas: `driver_pricing.price_per_km_by_pax[N]` (ej. `{"2":5000,"3":12000,"4":15000}`). Si el conductor no la cargó, se cobra su `price_per_km` (1 persona). Cargo de recogida y tarifa mínima no cambian.
+- Topes: `pricing_limits` (1 persona) y `pricing_limits_pax` (2, 3, 4… por categoría), editables en Admin → Configuración → Tarifas.
+- La cantidad queda en `fare_quotes.passengers`, `bookings.passengers`, la evidencia de confirmación del viaje y la oferta al conductor (`booking.offered.passengers`, push "María · 3 personas · …").
+
 ## Estados sugeridos
 `QUOTED → PAYMENT_PENDING → REQUESTED → ACCEPTED → DRIVER_ARRIVING → DRIVER_ARRIVED → IN_PROGRESS → COMPLETED → CLOSED`
 

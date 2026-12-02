@@ -9,7 +9,7 @@ import { MapsService } from '../common/maps.service';
 import { NotificationsService } from '../common/notifications.service';
 import { SettingsService } from '../common/settings.service';
 import { PlacesService } from './places.controller';
-import { computeFare } from './quotes.controller';
+import { computeFare, maxPassengers, PaxLimits } from './quotes.controller';
 
 class EstimateQuery {
   @Type(() => Number) @IsLatitude() oLat!: number;
@@ -17,6 +17,8 @@ class EstimateQuery {
   @Type(() => Number) @IsLatitude() dLat!: number;
   @Type(() => Number) @IsLongitude() dLng!: number;
   @IsIn(['auto', 'moto']) category!: 'auto' | 'moto';
+  /** Cuántas personas viajan (1 por defecto). */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(8) pax?: number;
 }
 class LeadDto {
   @IsString() @Length(3, 150) fullName!: string;
@@ -62,7 +64,8 @@ export class PublicController {
     const commission = await this.settings.num('commission_percent', 12.5);
     const payoutMin = await this.settings.num('payout_min', 50000);
     const limits = await this.settings.get<Record<string, { minPerKm: number; maxPerKm: number }>>('pricing_limits', {});
-    return { ...s, commissionPercent: commission, driverPercent: 100 - commission, payoutMin, pricingLimits: limits, currency: 'PYG' };
+    const limitsPax = await this.settings.get<PaxLimits>('pricing_limits_pax', {});
+    return { ...s, commissionPercent: commission, driverPercent: 100 - commission, payoutMin, pricingLimits: limits, pricingLimitsPax: limitsPax, currency: 'PYG' };
   }
 
   /** Lugares de referencia de Paraguay (catálogo verificado) para el estimador de la landing. */
@@ -72,17 +75,22 @@ export class PublicController {
   /** Estimación de distancia, tiempo y rango de precio con las tarifas reales de los conductores verificados. */
   @Public() @Get('estimate')
   async estimate(@Query() q: EstimateQuery) {
+    const pax = q.pax ?? 1;
+    if (pax > maxPassengers(await this.settings.get<PaxLimits>('pricing_limits_pax', {}), q.category)) {
+      throw new BadRequestException(q.category === 'moto' ? 'En moto viaja 1 persona' : `Hasta ${maxPassengers(await this.settings.get<PaxLimits>('pricing_limits_pax', {}), q.category)} personas por auto`);
+    }
     const route = await this.maps.route({ lat: q.oLat, lng: q.oLng }, { lat: q.dLat, lng: q.dLng }, q.category);
     if (route.distanceM > 300_000) throw new BadRequestException('Elegí un recorrido dentro de la ciudad');
     const pricing = await this.db.many(
-      `SELECT dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float FROM driver_pricing dp
+      `SELECT dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, dp.price_per_km_by_pax FROM driver_pricing dp
        JOIN vehicles v ON v.id = dp.vehicle_id JOIN drivers d ON d.id = dp.driver_id
-       WHERE dp.active AND v.status = 'approved' AND d.status = 'approved' AND v.category = $1`, [q.category],
+       WHERE dp.active AND v.status = 'approved' AND d.status = 'approved' AND v.category = $1
+         AND COALESCE(v.seats, CASE WHEN v.category = 'moto' THEN 1 ELSE 4 END) >= $2`, [q.category, pax],
     );
-    const fares = pricing.map((p) => computeFare(route.distanceM, p));
+    const fares = pricing.map((p) => computeFare(route.distanceM, p, pax));
     return {
       distanceM: route.distanceM, durationS: route.durationS, provider: route.provider, geometry: route.geometry,
-      fareMin: fares.length ? Math.min(...fares) : null, fareMax: fares.length ? Math.max(...fares) : null, drivers: fares.length, currency: 'PYG',
+      fareMin: fares.length ? Math.min(...fares) : null, fareMax: fares.length ? Math.max(...fares) : null, drivers: fares.length, passengers: pax, currency: 'PYG',
     };
   }
 

@@ -117,7 +117,7 @@ export class TripsController {
   async history(@CurrentUser() user: AuthUser, @Query() q: HistoryQuery) {
     const asDriver = q.as === 'driver';
     return this.db.many(
-      `SELECT t.id, t.status, t.created_at, t.started_at, t.completed_at, t.final_fare::float, b.fare_amount::float AS quoted_fare, b.currency,
+      `SELECT t.id, t.status, t.created_at, t.started_at, t.completed_at, t.final_fare::float, b.fare_amount::float AS quoted_fare, b.passengers, b.currency,
               fq.distance_m::float AS quoted_distance_m, t.actual_distance_m::float, v.category, v.make, v.model, v.plate_number,
               (SELECT score FROM ratings r WHERE r.trip_id = t.id AND r.author_user_id = $1) AS my_rating,
               (SELECT first_name FROM user_profiles up WHERE up.user_id = t.passenger_id) AS passenger_first_name,
@@ -133,7 +133,7 @@ export class TripsController {
   async receipt(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const r = await this.db.one(
       `SELECT t.id, t.status, t.started_at, t.completed_at, t.final_fare::float, t.actual_distance_m::float, t.passenger_id,
-              b.fare_amount::float AS quoted_fare, b.currency, fq.distance_m::float AS quoted_distance_m, fq.duration_s,
+              b.fare_amount::float AS quoted_fare, b.passengers, b.currency, fq.distance_m::float AS quoted_distance_m, fq.duration_s,
               fq.route_snapshot, p.provider AS payment_method, p.status AS payment_status, p.refunded_amount::float, p.refund_destination,
               c.amount::float AS commission, c.rate_percent::float AS commission_rate,
               d.user_id AS driver_user_id, dp.first_name AS driver_first_name, dp.last_name AS driver_last_name,
@@ -166,7 +166,7 @@ export class TripsController {
   async view(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     const t = await this.db.one(
       `SELECT t.*, t.final_fare::float, d.user_id AS driver_user_id, p.first_name AS driver_first_name, v.plate_number, v.make, v.model, v.color, v.category,
-              b.fare_amount::float AS quoted_fare, pp.first_name AS passenger_first_name,
+              b.fare_amount::float AS quoted_fare, b.passengers, pp.first_name AS passenger_first_name,
               ST_Y(fq.origin::geometry) AS pickup_lat, ST_X(fq.origin::geometry) AS pickup_lng,
               ST_Y(fq.destination::geometry) AS dest_lat, ST_X(fq.destination::geometry) AS dest_lng
        FROM trips t JOIN drivers d ON d.id = t.driver_id JOIN vehicles v ON v.id = t.vehicle_id JOIN bookings b ON b.id = t.booking_id

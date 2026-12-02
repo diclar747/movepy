@@ -127,7 +127,7 @@ export class AdminFleetController {
     if (!d) throw new NotFoundException('Conductor no encontrado');
     const vehicles = await this.db.many(
       `SELECT v.id, v.category, v.make, v.model, v.model_year, v.plate_number, v.color, v.seats, v.status, v.created_at,
-              dp.price_per_km::float, (SELECT count(*)::int FROM vehicle_photos ph WHERE ph.vehicle_id = v.id) AS photos
+              dp.price_per_km::float, dp.price_per_km_by_pax, (SELECT count(*)::int FROM vehicle_photos ph WHERE ph.vehicle_id = v.id) AS photos
        FROM vehicles v LEFT JOIN driver_pricing dp ON dp.vehicle_id = v.id WHERE v.driver_id = $1 ORDER BY v.created_at`, [id],
     );
     const documents = await this.db.many(
@@ -294,7 +294,7 @@ export class AdminFleetController {
   @Get('fleet/vehicles/:id')
   async vehicle(@Param('id', ParseUUIDPipe) id: string) {
     const v = await this.db.one(
-      `SELECT v.*, pr.first_name, pr.last_name, u.phone, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float
+      `SELECT v.*, pr.first_name, pr.last_name, u.phone, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, dp.price_per_km_by_pax
        FROM vehicles v JOIN drivers d ON d.id = v.driver_id JOIN users u ON u.id = d.user_id
        LEFT JOIN user_profiles pr ON pr.user_id = u.id LEFT JOIN driver_pricing dp ON dp.vehicle_id = v.id WHERE v.id = $1`, [id],
     );

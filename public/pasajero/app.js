@@ -41,6 +41,7 @@ function freshState() {
   return {
     me: null, tab: 'home', view: 'home', category: 'auto',
     womenOnly: (() => { try { return localStorage.getItem('movepy:pasajero:womenOnly') === '1'; } catch { return false; } })(),
+    passengers: (() => { try { return Math.min(8, Math.max(1, Number(localStorage.getItem('movepy:pasajero:passengers')) || 1)); } catch { return 1; } })(),
     origin: { ...DEFAULT_ORIGIN }, dest: null, pickTarget: 'dest', pickReturn: 'home',
     nearby: [], quote: null, quoteLoading: false, quoteError: null, optionId: null, idemKey: null,
     booking: null, bookingId: null, sig: '', subscribed: null, selfCancel: false,
@@ -541,7 +542,7 @@ async function loadNearby() {
   if (!map || !session.get()) return;
   const o = S.origin, cat = S.category;
   try {
-    const r = await api.get(`/drivers/nearby?lat=${o.lat.toFixed(6)}&lng=${o.lng.toFixed(6)}&category=${cat}`);
+    const r = await api.get(`/drivers/nearby?lat=${o.lat.toFixed(6)}&lng=${o.lng.toFixed(6)}&category=${cat}&passengers=${paxFor(cat)}`);
     if (cat !== S.category || !map) return;
     S.nearby = r?.drivers || [];
   } catch { return; }
@@ -578,10 +579,32 @@ function updateNearbyLine() {
     ? `<span class="live-dot"></span><span><b>${S.nearby.length} ${S.nearby.length === 1 ? c.one : c.plural}</b> disponibles cerca · el más cercano llega en ${mins(n.etaS)}</span>`
     : `<span class="live-dot" style="background:var(--ink-4)"></span><span>Buscando ${c.plural} cerca tuyo…</span>`;
 }
+/** Hasta cuántas personas se puede pedir por categoría (se actualiza con los topes publicados). */
+const PAX_MAX = { auto: 4, moto: 1 };
+fetch('/v1/public/stats').then((r) => (r.ok ? r.json() : null)).then((st) => {
+  const lim = st?.pricingLimitsPax; if (!lim) return;
+  for (const c of Object.keys(PAX_MAX)) PAX_MAX[c] = Math.max(1, ...Object.keys(lim[c] || {}).map(Number).filter((n) => n > 0));
+  if (S.passengers > PAX_MAX.auto) S.passengers = PAX_MAX.auto;
+  $$('.pax-row').forEach((el) => { el.outerHTML = paxSeg(); });
+}).catch(() => {});
+/** Personas que se cotizan en la categoría actual (moto: 1). */
+const paxFor = (cat = S.category) => Math.min(S.passengers, PAX_MAX[cat] ?? 1);
+const paxLabel = (n) => `${n} ${n === 1 ? 'persona' : 'personas'}`;
+function setPassengers(n) {
+  n = Math.max(1, Math.min(PAX_MAX.auto, n));
+  if (n === S.passengers && !(n > 1 && S.category === 'moto')) return;
+  S.passengers = n; S.optionId = null; S.idemKey = null;
+  try { localStorage.setItem('movepy:pasajero:passengers', String(n)); } catch { /* sin almacenamiento */ }
+  $$('.pax-seg button').forEach((b) => { const on = +b.dataset.n === n; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  if (n > 1 && S.category === 'moto') { toast(`En moto viaja 1 persona: te mostramos autos para ${n}`); setCategory('auto'); return; }
+  clearNearby(); loadNearby();
+  if (S.view === 'options') loadQuote();
+}
 function setCategory(cat) {
   if (!CAT[cat] || cat === S.category) return;
   S.category = cat; S.optionId = null; S.idemKey = null;
   $$('.cat-seg button').forEach((b) => b.classList.toggle('on', b.dataset.cat === cat));
+  $$('.pax-row').forEach((el) => { el.hidden = (PAX_MAX[cat] ?? 1) < 2; });
   clearNearby(); updateEtaBubble(); updateNearbyLine(); loadNearby();
   if (S.view === 'options') loadQuote();
 }
@@ -632,6 +655,9 @@ async function autoLocate() {
 // ======================================================================
 const catSeg = (full = false) => `<div class="segmented cat-seg ${full ? 'full' : ''}" role="tablist">
   ${Object.entries(CAT).map(([k, c]) => `<button data-act="cat" data-cat="${k}" class="${S.category === k ? 'on' : ''}">${icon(k === 'moto' ? 'moto' : 'car', 17)}<span class="lbl">${c.label}</span></button>`).join('')}</div>`;
+const paxSeg = () => `<div class="pax-row" ${(PAX_MAX[S.category] ?? 1) < 2 ? 'hidden' : ''}>
+  <span class="pax-l">${icon('users', 17)}<span><b>¿Cuántos viajan?</b><small>Te mostramos autos con lugar para todos</small></span></span>
+  <div class="pax-seg" role="group" aria-label="Cantidad de personas">${Array.from({ length: PAX_MAX.auto }, (_, i) => i + 1).map((n) => `<button data-act="pax" data-n="${n}" class="${S.passengers === n ? 'on' : ''}" aria-pressed="${S.passengers === n}" aria-label="${paxLabel(n)}">${n}</button>`).join('')}</div></div>`;
 const miniDriver = (b) => `<div class="mini-driver">
   <div class="av-wrap"><div class="avatar">${esc(initials(driverName(b)))}</div></div>
   <div class="grow"><b>${esc(driverName(b))}</b> ${ratingHtml(b.driver_rating, 12)}<div class="sm-meta">${esc(vehicleName(b))} · ${esc(b.color || '')}</div></div>
@@ -652,6 +678,7 @@ const SHEETS = {
       <button class="rb-row dest" data-act="open-search" data-field="dest"><span class="rb-dot d"></span>
         <span class="grow"><small>Destino</small><b class="ph">Buscá tu destino</b></span><span class="trail">${icon('search', 16)}</span></button>
     </div>
+    ${paxSeg()}
     <div class="sec-label">Destinos frecuentes</div>
     <div class="chips-scroll">${PLACES.map((p, i) => `<button class="chip" data-act="quick-dest" data-i="${i}">${icon('pin', 15)}${esc(p.name)}</button>`).join('')}</div>
     <div class="nearby-line" id="nearbyLine"></div>`,
@@ -678,7 +705,7 @@ const SHEETS = {
       list = S.womenOnly ? `<div class="opt-empty"><div class="icon-tile">${femaleIcon(28)}</div><b>No hay conductoras disponibles cerca</b>
         <p class="small muted">Probá de nuevo en unos minutos o quitá el filtro para ver a todos los conductores.</p>
         <div class="row" style="justify-content:center;margin-top:12px"><button class="btn soft" data-act="women-only">Ver todos los conductores</button><button class="btn ghost" data-act="requote">${icon('refresh', 16)} Reintentar</button></div></div>`
-      : `<div class="opt-empty"><div class="icon-tile">${icon(S.category === 'moto' ? 'moto' : 'car', 28)}</div><b>No hay ${CAT[S.category].plural} disponibles cerca</b>
+      : `<div class="opt-empty"><div class="icon-tile">${icon(S.category === 'moto' ? 'moto' : 'car', 28)}</div><b>No hay ${CAT[S.category].plural} ${paxFor() > 1 ? `para ${paxLabel(paxFor())} ` : ''}disponibles cerca</b>
         <p class="small muted">${esc(q?.reason || 'Probá de nuevo en unos segundos o elegí otra categoría.')}</p>
         <div class="row" style="justify-content:center;margin-top:12px"><button class="btn soft" data-act="cat" data-cat="${other}">Probar ${CAT[other].label}</button><button class="btn ghost" data-act="requote">${icon('refresh', 16)} Reintentar</button></div></div>`;
     } else {
@@ -693,7 +720,7 @@ const SHEETS = {
           <span style="min-width:0"><span class="name">${esc([v.make, v.model].filter(Boolean).join(' ') || CAT[S.category].label)}</span>
             ${v.plate ? `<span class="plate sm"><b>${esc(v.plate)}</b></span>` : ''}
             <span class="meta">${esc(o.driver?.firstName || 'Conductor')} ${ratingHtml(o.driver?.rating, 12)}${o.driver?.gender === 'mujer' ? ` <span class="badge-fem">${femaleIcon(11)} Conductora</span>` : ''}</span>
-            <span class="meta">${gs(o.pricePerKm)}/km · ${esc(v.color || '')}${v.airConditioning ? ' · A/C' : ''}</span></span>
+            <span class="meta">${gs(o.pricePerKm)}/km${(o.passengers ?? 1) > 1 ? ` para ${o.passengers}` : ''} · ${esc(v.color || '')}${v.airConditioning ? ' · A/C' : ''}</span></span>
           <span class="price"><b>${gs(o.fare)}</b><span>llega en ${mins(o.pickupEtaS)}</span></span></button>`;
       }).join('');
     }
@@ -712,6 +739,7 @@ const SHEETS = {
         </div>
       </div>
       ${catSeg(true)}
+      ${paxSeg()}
       <button class="women-toggle ${S.womenOnly ? 'on' : ''}" data-act="women-only" role="switch" aria-checked="${!!S.womenOnly}">
         <span class="wt-ic">${femaleIcon(18)}</span><span class="grow"><b>Solo conductoras</b><small>Ideal para viajar con niños o si preferís una mujer al volante</small></span><span class="switch ${S.womenOnly ? 'on' : ''}" aria-hidden="true"></span></button>
       <div class="opts">${list}</div>
@@ -771,6 +799,7 @@ const SHEETS = {
       <div class="detail-card">
         <div class="kv"><span>Partida</span><b class="ellipsis">${esc(S.origin.name)}</b></div>
         <div class="kv"><span>Destino</span><b class="ellipsis">${esc(S.dest?.name || '')}</b></div>
+        ${(b.passengers ?? 1) > 1 ? `<div class="kv"><span>Pasajeros</span><b>${paxLabel(b.passengers)}</b></div>` : ''}
         <div class="kv"><span>Pago</span><b>${gs(b.fare_amount)} · ${esc(methodLabel(b.payment_method))}</b></div>
       </div>`;
   },
@@ -786,6 +815,7 @@ const SHEETS = {
         <div class="kv"><span>Recorrido</span><b>${km(b.distance_m)} · ${mins(b.duration_s)}</b></div>
         <div class="kv"><span>Conductor</span><b>${esc(driverName(b))} ${ratingHtml(b.driver_rating, 12)}</b></div>
         <div class="kv"><span>Vehículo</span><b>${esc(vehicleName(b))} · ${esc(b.plate_number || '')}</b></div>
+        ${(b.passengers ?? 1) > 1 ? `<div class="kv"><span>Pasajeros</span><b>${paxLabel(b.passengers)}</b></div>` : ''}
         <div class="kv"><span>Destino</span><b class="ellipsis">${esc(S.dest?.name || '')}</b></div>
       </div>
       ${rated ? `<div class="rate-box"><b>Calificaste a ${esc(b.driver_first_name || 'tu conductor')}</b><div class="stars-ro" style="margin-top:8px">${starsRo(b.my_rating, 26)}</div></div>
@@ -1033,7 +1063,7 @@ async function loadQuote() {
   if (S.view === 'options') renderSheet();
   try {
     const [q] = await Promise.all([
-      api.post('/quotes', { origin: pt(S.origin), destination: pt(S.dest), category: S.category, ...(S.womenOnly ? { driverGender: 'mujer' } : {}) }),
+      api.post('/quotes', { origin: pt(S.origin), destination: pt(S.dest), category: S.category, passengers: paxFor(), ...(S.womenOnly ? { driverGender: 'mujer' } : {}) }),
       loadWalletSummary(),
       S.tripLegal ? null : api.get('/legal/trip_confirmation').then((d) => { S.tripLegal = d; }).catch(() => {}),
     ]);
@@ -1359,7 +1389,7 @@ async function loadHistory() {
           <div class="tc-top"><div class="tc-art">${vehArt(t.category, null, 56)}</div>
             <div class="grow" style="min-width:0"><b>Viaje con ${esc(t.driver_first_name || 'conductor')}</b><div class="xs ellipsis">${dateTime(t.created_at)} · ${esc(vehicle)}</div></div>
             <div class="tc-fare">${gs(fare)}</div></div>
-          <div class="tc-bottom">${badge(t.status)}<span class="grow ellipsis">${km(m)} · ${esc(t.plate_number || '')}</span>
+          <div class="tc-bottom">${badge(t.status)}<span class="grow ellipsis">${km(m)}${(t.passengers ?? 1) > 1 ? ` · ${paxLabel(t.passengers)}` : ''} · ${esc(t.plate_number || '')}</span>
             ${t.my_rating ? `<span class="stars-ro">${starsRo(t.my_rating, 13)}</span>` : t.status === 'completed' ? '<span>Sin calificar</span>' : ''}</div>
           <div class="tc-actions">
             ${['completed', 'closed'].includes(t.status) ? `<button class="btn sm soft" data-act="receipt-doc" data-trip="${esc(t.id)}">${icon('receipt', 15)} Comprobante</button>` : ''}
@@ -1751,6 +1781,7 @@ function confirmBox(sel) {
       <span>Conductor</span><b>${esc(sel.driver?.firstName || 'Conductor')} ${ratingHtml(sel.driver?.rating, 11)}</b>
       <span>Vehículo</span><b>${esc(veh)}${v.color ? ` · ${esc(v.color)}` : ''}</b>
       ${plate ? `<span>Patente</span><b><span class="plate sm"><b>${esc(plate)}</b></span></b>` : ''}
+      <span>Pasajeros</span><b>${icon('users', 13)} ${paxLabel(sel.passengers ?? 1)}</b>
       <span>Precio</span><b>${gs(sel.fare)} <small class="muted">tarifa cerrada</small></b>
       <span>Pago</span><b>${esc(methodLabel(S.payMethod))}</b>
     </div>
@@ -2219,6 +2250,7 @@ const ACTIONS = {
   'locate-search': () => { closeOverlay(); locateMe(); },
   result: (el) => chooseResult(+el.dataset.i),
   cat: (el) => setCategory(el.dataset.cat),
+  pax: (el) => setPassengers(+el.dataset.n),
   'open-search': (el, e) => { if (e.target.closest('[data-act="pick"]')) return; openSearch(el.dataset.field); },
   pick: (el, e) => { e.stopPropagation(); startPick(el.dataset.target); },
   'pick-confirm': () => confirmPick(),

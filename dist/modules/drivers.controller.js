@@ -26,6 +26,7 @@ const dispatch_service_1 = require("./dispatch.service");
 const legal_controller_1 = require("./legal.controller");
 const uploads_controller_1 = require("./uploads.controller");
 const verification_service_1 = require("./verification.service");
+const quotes_controller_1 = require("./quotes.controller");
 class DriverRegisterDto {
 }
 __decorate([
@@ -138,6 +139,14 @@ __decorate([
     (0, class_validator_1.Length)(2, 150),
     __metadata("design:type", String)
 ], VehicleUpdateDto.prototype, "ownerName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(60),
+    __metadata("design:type", Number)
+], VehicleUpdateDto.prototype, "seats", void 0);
 class DeclarationDto {
 }
 __decorate([
@@ -202,6 +211,11 @@ __decorate([
     (0, class_validator_1.Min)(0),
     __metadata("design:type", Number)
 ], PricingDto.prototype, "pickupFee", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsObject)(),
+    __metadata("design:type", Object)
+], PricingDto.prototype, "pricePerKmByPax", void 0);
 class AvailabilityDto {
 }
 __decorate([
@@ -265,6 +279,15 @@ __decorate([
     (0, class_validator_1.IsIn)(['moto', 'auto', 'camioneta']),
     __metadata("design:type", String)
 ], NearbyQuery.prototype, "category", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(8),
+    __metadata("design:type", Number)
+], NearbyQuery.prototype, "passengers", void 0);
+const seatsOf = (v) => (v.category === 'moto' ? 1 : Number(v.seats) || 4);
 let DriversController = class DriversController {
     constructor(db, audit, settings, dispatch, events, legal, uploads, verification, bookings) {
         this.db = db;
@@ -313,13 +336,13 @@ let DriversController = class DriversController {
     }
     async me(user) {
         const driver = await this.myDriver(user);
-        const vehicles = await this.db.many(`SELECT v.*, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float FROM vehicles v
+        const vehicles = await this.db.many(`SELECT v.*, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, COALESCE(dp.price_per_km_by_pax, '{}'::jsonb) AS price_per_km_by_pax FROM vehicles v
        LEFT JOIN driver_pricing dp ON dp.vehicle_id = v.id WHERE v.driver_id = $1 ORDER BY v.created_at`, [driver.id]);
         const documents = await this.db.many(`SELECT id, vehicle_id, document_type, review_status, expires_at FROM documents WHERE owner_user_id = $1 ORDER BY created_at`, [user.id]);
         const location = await this.db.one(`SELECT is_online, vehicle_id, ST_Y(position::geometry) AS lat, ST_X(position::geometry) AS lng, updated_at FROM driver_locations WHERE driver_id = $1`, [driver.id]);
         const routeCols = `ST_Y(fq.origin::geometry) AS pickup_lat, ST_X(fq.origin::geometry) AS pickup_lng,
       ST_Y(fq.destination::geometry) AS dest_lat, ST_X(fq.destination::geometry) AS dest_lng, fq.distance_m::float, fq.duration_s,
-      b.fare_amount::float AS fare, b.currency, pp.first_name AS passenger_first_name`;
+      b.fare_amount::float AS fare, b.currency, b.passengers, pp.first_name AS passenger_first_name`;
         const pendingOffer = await this.db.one(`SELECT b.id AS booking_id, b.expires_at, GREATEST(1, round(EXTRACT(epoch FROM b.expires_at - b.offered_at)))::int AS ttl_s, ${routeCols}
        FROM bookings b JOIN fare_quotes fq ON fq.id = b.quote_id LEFT JOIN user_profiles pp ON pp.user_id = b.passenger_id
        WHERE b.driver_id = $1 AND b.status = 'requested' AND b.expires_at > now()`, [driver.id]);
@@ -338,6 +361,8 @@ let DriversController = class DriversController {
             ...driver, profile, stats, vehicles, documents, location: location ?? null, pendingOffer: pendingOffer ?? null, activeTrip: activeTrip ?? null,
             pushReady: await this.pushReady(user.id), serverTime: new Date().toISOString(),
             offerTtlS: await this.settings.num('offer_ttl_s', 300),
+            pricingLimits: await this.settings.get('pricing_limits', {}),
+            pricingLimitsPax: await this.settings.get('pricing_limits_pax', {}),
         };
     }
     async createVehicle(user, dto) {
@@ -349,7 +374,7 @@ let DriversController = class DriversController {
         if (await this.db.one('SELECT 1 FROM vehicles WHERE plate_number = $1', [plate]))
             throw new common_1.ConflictException('Matrícula ya registrada');
         const v = await this.db.one(`INSERT INTO vehicles(driver_id, category, make, model, model_year, plate_number, color, seats, air_conditioning, ownership, owner_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [driver.id, dto.category, dto.make, dto.model, dto.modelYear, plate, dto.color ?? null, dto.seats, dto.airConditioning ?? false, dto.ownership ?? null, dto.ownerName ?? null]);
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, [driver.id, dto.category, dto.make, dto.model, dto.modelYear, plate, dto.color ?? null, seatsOf(dto), dto.airConditioning ?? false, dto.ownership ?? null, dto.ownerName ?? null]);
         await this.audit.log({ actor: user.id, action: 'vehicle.create', entityType: 'vehicle', entityId: v.id, after: v });
         return v;
     }
@@ -397,11 +422,18 @@ let DriversController = class DriversController {
         if (plate && plate !== v.plate_number && (await this.db.one('SELECT 1 FROM vehicles WHERE plate_number = $1', [plate]))) {
             throw new common_1.ConflictException('Matrícula ya registrada');
         }
+        const seats = dto.seats === undefined ? null : seatsOf({ category: v.category, seats: dto.seats });
         const after = await this.db.one(`UPDATE vehicles SET plate_number = COALESCE($2, plate_number), make = COALESCE($3, make), model = COALESCE($4, model),
-         model_year = COALESCE($5, model_year), color = COALESCE($6, color), ownership = COALESCE($7, ownership), owner_name = COALESCE($8, owner_name)
-       WHERE id = $1 RETURNING *`, [id, plate ?? null, dto.make ?? null, dto.model ?? null, dto.modelYear ?? null, dto.color ?? null, dto.ownership ?? null, dto.ownerName ?? null]);
+         model_year = COALESCE($5, model_year), color = COALESCE($6, color), ownership = COALESCE($7, ownership), owner_name = COALESCE($8, owner_name),
+         seats = COALESCE($9, seats)
+       WHERE id = $1 RETURNING *`, [id, plate ?? null, dto.make ?? null, dto.model ?? null, dto.modelYear ?? null, dto.color ?? null, dto.ownership ?? null, dto.ownerName ?? null, seats]);
+        if (seats !== null) {
+            await this.db.pool.query(`UPDATE driver_pricing SET price_per_km_by_pax = COALESCE((SELECT jsonb_object_agg(k, val) FROM jsonb_each(price_per_km_by_pax) AS e(k, val) WHERE k::int <= $2), '{}'::jsonb)
+         WHERE vehicle_id = $1`, [id, seats]);
+        }
         await this.audit.log({ actor: user.id, action: 'vehicle.update', entityType: 'vehicle', entityId: id, before: v, after: dto, ip: req.ip });
-        const relevant = ['plateNumber', 'make', 'model', 'modelYear', 'ownership', 'ownerName'].some((k) => dto[k] !== undefined);
+        const relevant = ['plateNumber', 'make', 'model', 'modelYear', 'ownership', 'ownerName'].some((k) => dto[k] !== undefined)
+            || (seats !== null && seats > seatsOf(v));
         if (relevant)
             await this.verification.requireReview(id, 'Cambio de datos relevantes del vehículo', user.id);
         return { ...after, status: relevant ? 'pending' : after.status };
@@ -416,12 +448,37 @@ let DriversController = class DriversController {
         }
         if ((dto.pickupFee ?? 0) > limits.maxPickupFee)
             throw new common_1.BadRequestException(`Cargo de recogida máximo ${limits.maxPickupFee} PYG`);
+        let byPax = null;
+        if (dto.pricePerKmByPax) {
+            const paxLimits = (await this.settings.get('pricing_limits_pax', {}))[v.category] ?? {};
+            const seats = seatsOf(v);
+            byPax = {};
+            for (const [key, raw] of Object.entries(dto.pricePerKmByPax)) {
+                const n = Number(key);
+                if (!Number.isInteger(n) || n < 2)
+                    throw new common_1.BadRequestException(`Cantidad de personas inválida: ${key}`);
+                const price = raw === null || raw === '' ? 0 : Number(raw);
+                if (!Number.isFinite(price) || price < 0)
+                    throw new common_1.BadRequestException(`Precio inválido para ${n} personas`);
+                if (!price)
+                    continue;
+                if (n > seats)
+                    throw new common_1.BadRequestException(`Tu vehículo lleva ${seats} ${seats === 1 ? 'pasajero' : 'pasajeros'}: no podés poner precio para ${n} personas`);
+                const lim = paxLimits[String(n)];
+                if (!lim)
+                    throw new common_1.BadRequestException(`No se permiten viajes de ${n} personas en esta categoría`);
+                if (price < lim.minPerKm || price > lim.maxPerKm) {
+                    throw new common_1.BadRequestException(`Tarifa por km para ${n} personas fuera de límites (${lim.minPerKm}–${lim.maxPerKm} PYG)`);
+                }
+                byPax[String(n)] = Math.round(price);
+            }
+        }
         return this.db.tx(async (db) => {
             const before = await this.db.one('SELECT * FROM driver_pricing WHERE vehicle_id = $1', [id], db);
-            const after = await this.db.one(`INSERT INTO driver_pricing(driver_id, vehicle_id, price_per_km, minimum_fare, pickup_fee) VALUES ($1,$2,$3,$4,$5)
+            const after = await this.db.one(`INSERT INTO driver_pricing(driver_id, vehicle_id, price_per_km, minimum_fare, pickup_fee, price_per_km_by_pax) VALUES ($1,$2,$3,$4,$5, COALESCE($6::jsonb, '{}'::jsonb))
          ON CONFLICT (vehicle_id) DO UPDATE SET price_per_km = EXCLUDED.price_per_km, minimum_fare = EXCLUDED.minimum_fare,
-           pickup_fee = EXCLUDED.pickup_fee, active = true, updated_at = now()
-         RETURNING vehicle_id, price_per_km::float, minimum_fare::float, pickup_fee::float, currency`, [v.driver_id, id, dto.pricePerKm, dto.minimumFare ?? 0, dto.pickupFee ?? 0], db);
+           pickup_fee = EXCLUDED.pickup_fee, price_per_km_by_pax = COALESCE($6::jsonb, driver_pricing.price_per_km_by_pax), active = true, updated_at = now()
+         RETURNING vehicle_id, price_per_km::float, minimum_fare::float, pickup_fee::float, price_per_km_by_pax, currency`, [v.driver_id, id, dto.pricePerKm, dto.minimumFare ?? 0, dto.pickupFee ?? 0, byPax ? JSON.stringify(byPax) : null], db);
             await this.audit.log({ actor: user.id, action: 'pricing.update', entityType: 'vehicle', entityId: id, before, after, ip: req.ip }, db);
             return after;
         });
@@ -489,13 +546,13 @@ let DriversController = class DriversController {
         return { ok: true, activeTripId: trip?.id ?? null };
     }
     async nearby(q) {
-        const { radiusM, candidates } = await this.dispatch.candidates({ lat: q.lat, lng: q.lng }, q.category);
+        const { radiusM, candidates } = await this.dispatch.candidates({ lat: q.lat, lng: q.lng }, q.category, false, undefined, q.passengers ?? 1);
         return {
             radiusM,
             drivers: candidates.map((c) => ({
                 driverId: c.driver_id, firstName: c.first_name, rating: c.rating, category: c.category,
                 vehicle: { make: c.make, model: c.model, year: c.model_year, color: c.color, airConditioning: c.air_conditioning, photos: c.photos },
-                pricePerKm: c.price_per_km, distanceM: Math.round(c.distance_m / 100) * 100, etaS: c.eta_s,
+                pricePerKm: (0, quotes_controller_1.ratePerKm)(c, q.passengers ?? 1), seats: c.seats, distanceM: Math.round(c.distance_m / 100) * 100, etaS: c.eta_s,
             })),
         };
     }

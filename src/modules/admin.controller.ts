@@ -21,6 +21,22 @@ class ReviewDto {
 }
 class DocReviewDto { @IsIn(['approved', 'rejected']) status!: 'approved' | 'rejected'; @IsOptional() @IsString() reason?: string }
 class SettingDto { @IsDefined() value!: unknown }
+
+/** pricing_limits_pax: {"auto":{"2":{"minPerKm":2500,"maxPerKm":15000},…},"moto":{}}. */
+function checkPaxLimits(value: unknown) {
+  const bad = (m: string) => { throw new BadRequestException(`Topes por cantidad de personas: ${m}`); };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) bad('formato inválido');
+  for (const [cat, rows] of Object.entries(value as Record<string, unknown>)) {
+    if (!rows || typeof rows !== 'object' || Array.isArray(rows)) bad(`formato inválido en ${cat}`);
+    for (const [n, lim] of Object.entries(rows as Record<string, any>)) {
+      const k = Number(n);
+      if (!Number.isInteger(k) || k < 2 || k > 8) bad(`cantidad inválida "${n}" (de 2 a 8 personas)`);
+      const min = Number(lim?.minPerKm), max = Number(lim?.maxPerKm);
+      if (!(min > 0) || !(max > 0)) bad(`${cat}, ${k} personas: completá mínimo y máximo`);
+      if (min > max) bad(`${cat}, ${k} personas: el mínimo no puede superar al máximo`);
+    }
+  }
+}
 class RoleDto { @IsIn(['passenger', 'driver', 'support', 'operator', 'admin']) role!: string; @IsIn(['grant', 'revoke']) action!: 'grant' | 'revoke' }
 class StatusDto { @IsIn(['active', 'suspended']) status!: 'active' | 'suspended' }
 class ListQuery {
@@ -208,6 +224,7 @@ export class AdminController {
   async setSetting(@CurrentUser() admin: AuthUser, @Param('key') key: string, @Body() dto: SettingDto, @Req() req: any) {
     const before = await this.db.one('SELECT value FROM system_settings WHERE key = $1', [key]);
     if (!before) throw new BadRequestException('Clave de configuración desconocida');
+    if (key === 'pricing_limits_pax') checkPaxLimits(dto.value);
     await this.db.pool.query('UPDATE system_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1', [key, JSON.stringify(dto.value), admin.id]);
     await this.settings.refresh();
     await this.audit.log({ actor: admin.id, action: 'settings.update', entityType: 'system_setting', entityId: key, before: before.value, after: dto.value, ip: req.ip });
@@ -238,7 +255,7 @@ export class AdminController {
   @Get('bookings')
   bookings(@Query() q: ListQuery) {
     return this.db.many(
-      `SELECT b.id, b.status, b.fare_amount::float, b.passenger_id, b.driver_id, b.created_at, b.expires_at, p.status AS payment_status
+      `SELECT b.id, b.status, b.fare_amount::float, b.passengers, b.passenger_id, b.driver_id, b.created_at, b.expires_at, p.status AS payment_status
        FROM bookings b LEFT JOIN payments p ON p.booking_id = b.id WHERE ($1::text IS NULL OR b.status::text = $1)
        ORDER BY b.created_at DESC LIMIT $2`, [q.status ?? null, q.limit ?? 100],
     );
@@ -247,7 +264,7 @@ export class AdminController {
   @Get('trips')
   trips(@Query() q: ListQuery) {
     return this.db.many(
-      `SELECT t.id, t.status, t.passenger_id, t.driver_id, COALESCE(t.final_fare, b.fare_amount)::float AS fare, t.actual_distance_m::float, fq.distance_m::float AS quoted_distance_m,
+      `SELECT t.id, t.status, t.passenger_id, t.driver_id, COALESCE(t.final_fare, b.fare_amount)::float AS fare, b.passengers, t.actual_distance_m::float, fq.distance_m::float AS quoted_distance_m,
               t.created_at, t.completed_at, pp.first_name AS passenger, dp.first_name AS driver, v.category, v.plate_number
        FROM trips t JOIN bookings b ON b.id = t.booking_id JOIN fare_quotes fq ON fq.id = b.quote_id JOIN vehicles v ON v.id = t.vehicle_id
        JOIN drivers d ON d.id = t.driver_id LEFT JOIN user_profiles pp ON pp.user_id = t.passenger_id LEFT JOIN user_profiles dp ON dp.user_id = d.user_id

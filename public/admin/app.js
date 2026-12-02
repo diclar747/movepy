@@ -1692,7 +1692,7 @@ function vehicleForm({ vehicle: v = null, driver = null, onDone } = {}) {
         ${vehicleCatalogFields(v)}
         <label class="field"><span>Matrícula *</span><input class="input mono upper" name="plateNumber" value="${f('plate_number')}" maxlength="30" placeholder="ABC 123" autocomplete="off"></label>
         ${vehicleColorField(v)}
-        <label class="field"><span>Asientos *</span><input class="input" name="seats" type="number" inputmode="numeric" min="1" max="60" value="${v?.seats ?? 4}"></label>
+        <label class="field"><span>Pasajeros que lleva * <small class="muted">sin el conductor</small></span><input class="input" name="seats" type="number" inputmode="numeric" min="1" max="60" value="${v?.seats ?? 4}"></label>
         <label class="field"><span>Titularidad</span><select class="input" name="ownership"><option value="">Sin indicar</option><option value="titular" ${v?.ownership === 'titular' ? 'selected' : ''}>Titular (a nombre del conductor)</option><option value="autorizado" ${v?.ownership === 'autorizado' ? 'selected' : ''}>Autorizado por el titular</option></select></label>
         <label class="field"><span>Nombre del titular</span><input class="input" name="ownerName" value="${f('owner_name')}" maxlength="150" autocomplete="off"></label>
         ${edit ? '' : `<label class="field"><span>Precio por km (opcional)</span><div class="unit-input"><span class="pre">₲</span><input type="number" name="pricePerKm" min="1" step="100" inputmode="numeric" placeholder="3.500"></div></label>`}
@@ -1822,7 +1822,7 @@ function renderVehicleDetail(view, v) {
       <div class="fd-avatar">${catIcon(v.category, 30)}</div>
       <div class="fd-main">
         <div class="fd-title"><h2>${esc(label)} <span class="muted">${esc(v.model_year ?? '')}</span></h2>${plate(v.plate_number)}${vehBadge(v.status)}</div>
-        <div class="dh-meta"><span>${CAT[v.category]?.one ?? esc(v.category)}</span>${v.color ? `<span>${esc(v.color)}</span>` : ''}<span>${v.seats ?? '—'} asientos</span>${v.air_conditioning ? '<span>Aire acondicionado</span>' : ''}${v.price_per_km ? `<span>${gs(v.price_per_km)}/km</span>` : ''}</div>
+        <div class="dh-meta"><span>${CAT[v.category]?.one ?? esc(v.category)}</span>${v.color ? `<span>${esc(v.color)}</span>` : ''}<span>${v.seats ?? '—'} ${Number(v.seats) === 1 ? 'pasajero' : 'pasajeros'}</span>${v.air_conditioning ? '<span>Aire acondicionado</span>' : ''}${v.price_per_km ? `<span>${gs(v.price_per_km)}/km</span>` : ''}${Object.keys(v.price_per_km_by_pax || {}).length ? Object.entries(v.price_per_km_by_pax).sort(([a], [b]) => a - b).map(([k, p]) => `<span>${k} pers. ${gs(p)}/km</span>`).join('') : ''}</div>
       </div>
       <a class="dh-driver fd-driver" href="#/conductores/${v.driver_id}">${avatar(dn, 'sm')}<div class="grow"><b class="ellipsis">${esc(dn)}</b><small class="mono">${esc(v.phone ?? '')}</small></div>${ic('chevron-right', 16)}</a>
       <div class="fd-acts"><a class="btn sm soft" href="#/verificacion/${v.id}">${ic('idcard', 15)} Expediente</a>${admin ? `<button class="btn sm ghost" id="vd-edit">${ic('edit', 15)} Editar</button><button class="btn sm icon danger-soft" id="vd-del" title="Eliminar vehículo" aria-label="Eliminar vehículo">${ic('trash', 15)}</button>` : ''}</div>
@@ -1841,8 +1841,8 @@ function renderVehicleDetail(view, v) {
         <div class="card"><div class="card-head"><div><h3>Datos del vehículo</h3><div class="sub">Alta ${date(v.created_at)}${v.status_changed_at ? ` · estado actualizado ${relTime(v.status_changed_at)}` : ''}</div></div>${admin ? `<div class="actions"><button class="btn sm soft" data-vd-edit>${ic('edit', 15)} Editar</button></div>` : ''}</div>
           <div class="card-body"><div class="dt-grid fd-kv">
             ${kvItem('Marca', v.make)}${kvItem('Modelo', v.model)}${kvItem('Año', v.model_year)}${kvItem('Matrícula', v.plate_number, 'mono')}
-            ${kvItem('Color', v.color)}${kvItem('Asientos', v.seats)}${kvItem('Titularidad', OWNERSHIP_ES[v.ownership] ?? v.ownership)}${kvItem('Titular', v.owner_name)}
-            ${kvItem('Aire acondicionado', v.air_conditioning ? 'Sí' : 'No')}${kvItem('Precio por km', v.price_per_km ? gs(v.price_per_km) : '')}
+            ${kvItem('Color', v.color)}${kvItem('Pasajeros', v.seats)}${kvItem('Titularidad', OWNERSHIP_ES[v.ownership] ?? v.ownership)}${kvItem('Titular', v.owner_name)}
+            ${kvItem('Aire acondicionado', v.air_conditioning ? 'Sí' : 'No')}${kvItem('Precio por km', v.price_per_km ? `${gs(v.price_per_km)}${Object.keys(v.price_per_km_by_pax || {}).length ? ` · ${Object.entries(v.price_per_km_by_pax).sort(([a], [b]) => a - b).map(([k, p]) => `${k} pers. ${gs(p)}`).join(' · ')}` : ''}` : '')}
           </div></div></div>
       </div>
     </div>`;
@@ -2194,7 +2194,7 @@ async function viewTrips(view) {
           <td><span class="veh">${catIcon(t.category)} ${plate(t.plate_number)}</span></td>
           <td class="num"><div>${t.actual_distance_m ? km(t.actual_distance_m) : km(t.quoted_distance_m || 0)}</div>${dev != null ? `<span class="dist-dev ${Math.abs(dev) <= 10 ? 'ok' : 'bad'}" title="Diferencia contra la distancia cotizada">${dev > 0 ? '+' : ''}${dev.toLocaleString('es-PY', { maximumFractionDigits: 1 })}% vs cot.</span>` : '<span class="xs muted">cotizado</span>'}</td>
           <td class="small"><div>${date(t.created_at)} · ${time(t.created_at)}</div>${t.completed_at ? `<span class="muted xs">Fin ${time(t.completed_at)}</span>` : ''}</td>
-          <td class="num strong">${gs(t.fare)}</td><td>${st(t.status)}</td></tr>`; }).join('') || `<tr><td colspan="8">${emptyState('route', 'No hay viajes con este filtro')}</td></tr>`}
+          <td class="num strong">${gs(t.fare)}${t.passengers > 1 ? `<div class="xs muted">${t.passengers} personas</div>` : ''}</td><td>${st(t.status)}</td></tr>`; }).join('') || `<tr><td colspan="8">${emptyState('route', 'No hay viajes con este filtro')}</td></tr>`}
       ${searchEmpty(8)}</tbody></table></div></div>`;
   } else {
     const rows = bookings;
@@ -2202,7 +2202,7 @@ async function viewTrips(view) {
       <div class="card table-card"><div class="table-scroll"><table class="table"><thead><tr><th>Reserva</th><th>Pasajero</th><th>Conductor</th><th>Creada</th><th>Vence</th><th class="num">Tarifa</th><th>Pago</th><th>Estado</th></tr></thead><tbody>
       ${rows.map((b) => { const drvUser = S.drivers.find((d) => d.id === b.driver_id); const dn = drvUser ? [drvUser.first_name, drvUser.last_name].join(' ') : b.driver_id ? `#${shortId(b.driver_id)}` : '—'; return `
         <tr data-s="${esc(`${b.id} ${userName(b.passenger_id)} ${dn} ${STATUS_ES[b.status] ?? b.status} ${b.payment_status ?? ''}`)}"><td><span class="id">#${shortId(b.id)}</span></td><td>${who(userName(b.passenger_id))}</td><td>${b.driver_id ? who(dn) : '<span class="muted small">Sin asignar</span>'}</td>
-          <td class="small">${dateTime(b.created_at)}</td><td class="small muted">${b.expires_at ? time(b.expires_at) : '—'}</td><td class="num strong">${gs(b.fare_amount)}</td><td>${b.payment_status ? st(b.payment_status) : '<span class="muted small">—</span>'}</td><td>${st(b.status)}</td></tr>`; }).join('') || `<tr><td colspan="8">${emptyState('calendar', 'Sin reservas')}</td></tr>`}
+          <td class="small">${dateTime(b.created_at)}</td><td class="small muted">${b.expires_at ? time(b.expires_at) : '—'}</td><td class="num strong">${gs(b.fare_amount)}${b.passengers > 1 ? `<div class="xs muted">${b.passengers} personas</div>` : ''}</td><td>${b.payment_status ? st(b.payment_status) : '<span class="muted small">—</span>'}</td><td>${st(b.status)}</td></tr>`; }).join('') || `<tr><td colspan="8">${emptyState('calendar', 'Sin reservas')}</td></tr>`}
       ${searchEmpty(8)}</tbody></table></div></div>`;
     if (!S.drivers.length) api.get('/admin/drivers?limit=500').then((d) => { S.drivers = d; if (currentRoute === 'viajes' && tripsTab === 'bookings') viewTrips(view); }).catch(() => {});
   }
@@ -2389,7 +2389,8 @@ const SETTINGS_META = {
   enabled_categories: { label: 'Categorías habilitadas', desc: 'Tipos de vehículo que los pasajeros pueden solicitar.', kind: 'categories' },
   payment_methods: { label: 'Medios de pago', desc: 'Opciones disponibles para el pasajero al confirmar un viaje.', kind: 'toggles', labels: { wallet: ['Billetera MovePy', 'Saldo recargado por transferencia o Winsap'], winsap: ['Winsap', 'Tarjeta, QR y billeteras vía procesador'], simulated: ['Pago simulado', 'Solo para pruebas y demostraciones'] } },
   trip_start_pin: { label: 'PIN de inicio de viaje', desc: 'El conductor pide al pasajero un PIN de 4 dígitos antes de iniciar el viaje.', kind: 'bool' },
-  pricing_limits: { label: 'Límites de tarifa por categoría', desc: 'Rango permitido para el precio por km y el cargo de búsqueda que fija cada conductor.', kind: 'pricing' },
+  pricing_limits: { label: 'Límites de tarifa por categoría', desc: 'Rango permitido para el precio por km (1 persona) y el cargo de búsqueda que fija cada conductor.', kind: 'pricing' },
+  pricing_limits_pax: { label: 'Límites por cantidad de personas', desc: 'Rango por km cuando viajan 2, 3 o 4 personas. Las filas también definen hasta cuántas personas puede pedir el pasajero.', kind: 'pricingPax' },
   processor_fee_percent: { label: 'Costo del procesador', desc: 'Comisión que cobra el procesador de pagos. Es un gasto de MovePy: no se descuenta al conductor.', kind: 'percentMap', labels: { winsap: 'Winsap' } },
   topup_limits: { label: 'Límites de recarga', desc: 'Monto mínimo y máximo por recarga de billetera.', kind: 'moneyMap', labels: { min: 'Mínimo', max: 'Máximo' } },
   topup_bank_accounts: { label: 'Cuentas para transferencias', desc: 'Cuentas que se muestran al pasajero para recargar su billetera por transferencia.', kind: 'bankAccounts' },
@@ -2411,7 +2412,7 @@ const SETTINGS_META = {
 };
 const SETTINGS_GROUPS = [
   { title: 'Negocio', sub: 'Comisión, oferta de servicio y medios de pago', icon: 'percent', tile: 'tile-violet', keys: ['commission_percent', 'enabled_categories', 'payment_methods', 'trip_start_pin'] },
-  { title: 'Tarifas', sub: 'Límites que validan las tarifas de los conductores', icon: 'dollar', tile: 'tile-amber', keys: ['pricing_limits'] },
+  { title: 'Tarifas', sub: 'Límites que validan las tarifas de los conductores', icon: 'dollar', tile: 'tile-amber', keys: ['pricing_limits', 'pricing_limits_pax'] },
   { title: 'Billetera y retiros', sub: 'Recargas por transferencia, procesador y retiros', icon: 'wallet', tile: 'tile-green', keys: ['processor_fee_percent', 'topup_limits', 'topup_bank_accounts', 'payout_min', 'payout_sla_text'] },
   { title: 'Verificación', sub: 'Expediente digital de conductores y vehículos', icon: 'idcard', tile: 'tile-teal', keys: ['required_documents', 'vehicle_photos_min', 'safety_checklist', 'document_expiry_warning_days'] },
   { title: 'Despacho', sub: 'Cómo se buscan y asignan conductores', icon: 'nav', tile: 'tile-blue', keys: ['search_radii_m', 'max_candidates', 'offer_ttl_s', 'location_stale_s', 'background_online_s', 'missed_offers_offline'] },
@@ -2472,6 +2473,12 @@ function settingRow(s, ro) {
     case 'numberMap': ctrl = `<div class="map-grid">${Object.keys(v || {}).map((k) => `<label class="field"><span class="row" style="gap:6px">${catIcon(k, 14)} ${CAT[k]?.label ?? k}</span><div class="unit-input"><input type="number" min="0" step="1" value="${Number(v[k])}" data-mk="${esc(k)}" ${dis}><span>${meta.unit}</span></div></label>`).join('')}</div>`; break;
     case 'bankAccounts': ctrl = `<div class="bank-list">${(v || []).map((a) => bankRow(a, dis)).join('')}</div>${ro ? '' : `<button class="btn sm soft" data-bank-add style="margin-top:8px">${ic('plus', 15)} Agregar cuenta</button>`}`; break;
     case 'pricing': ctrl = `<table class="price-table"><thead><tr><th></th><th>Mín. ₲/km</th><th>Máx. ₲/km</th><th>Cargo máx. ₲</th></tr></thead><tbody>${Object.keys(v || {}).map((c) => `<tr><td><span class="veh">${catIcon(c, 15)} <b style="font-weight:600;font-size:13.5px">${CAT[c]?.one ?? c}</b></span></td>${['minPerKm', 'maxPerKm', 'maxPickupFee'].map((f) => `<td><div class="unit-input"><input type="number" min="0" step="100" value="${Number(v[c][f])}" data-pc="${c}" data-pf="${f}" ${dis}></div></td>`).join('')}</tr>`).join('')}</tbody></table><div class="xs muted" style="margin-top:8px">Montos en guaraníes. El conductor fija su tarifa dentro de estos rangos.</div>`; break;
+    case 'pricingPax': ctrl = `<table class="price-table"><thead><tr><th></th><th>Personas</th><th>Mín. ₲/km</th><th>Máx. ₲/km</th></tr></thead><tbody>${Object.keys(v || {}).map((c) => {
+        const ns = Object.keys(v[c] || {}).sort((a, b) => a - b);
+        const head = `<span class="veh">${catIcon(c, 15)} <b style="font-weight:600;font-size:13.5px">${CAT[c]?.one ?? c}</b></span>`;
+        if (!ns.length) return `<tr><td>${head}</td><td colspan="3" class="muted small">Solo 1 persona</td></tr>`;
+        return ns.map((k, i) => `<tr><td>${i ? '' : head}</td><td><b>${k}</b> <span class="muted small">personas</span></td>${['minPerKm', 'maxPerKm'].map((fld) => `<td><div class="unit-input"><input type="number" min="0" step="500" value="${Number(v[c][k][fld])}" data-xc="${c}" data-xn="${k}" data-xf="${fld}" ${dis}></div></td>`).join('')}</tr>`).join('');
+      }).join('')}</tbody></table><div class="xs muted" style="margin-top:8px">Si un conductor no pone precio para esa cantidad, se cobra su tarifa de 1 persona.</div>`; break;
     case 'radii': ctrl = `<div class="unit-input" style="max-width:360px"><input value="${esc((v || []).join(', '))}" data-in="text" ${dis}><span>metros</span></div><div class="radii-chips" data-chips></div>`; break;
     case 'docs2': {
       const dl = (t) => REQ_LABELS.documents?.[t] ?? docLabel(t);
@@ -2512,6 +2519,7 @@ function bindSetting(el, s, ro) {
         return rows.every((r) => r.bank && r.alias && r.aliasType) ? rows : undefined;
       }
       case 'pricing': { const out = {}; $$('[data-pc]', el).forEach((i) => { (out[i.dataset.pc] ||= {})[i.dataset.pf] = Number(i.value); }); for (const c of Object.keys(out)) { const o = s.value[c] || {}; out[c] = Object.fromEntries(Object.keys(o).map((k) => [k, out[c][k] ?? o[k]])); } return out; }
+      case 'pricingPax': { const out = JSON.parse(JSON.stringify(s.value || {})); $$('[data-xc]', el).forEach((i) => { out[i.dataset.xc][i.dataset.xn][i.dataset.xf] = Number(i.value); }); return out; }
       case 'radii': { const arr = $('[data-in="text"]', el).value.split(/[,\s;]+/).filter(Boolean).map(Number); return arr.every((x) => Number.isFinite(x) && x > 0) && arr.length ? arr : undefined; }
       case 'docs2': {
         const pick = (p) => $$(`[data-dp="${p}"]`, el).filter((c) => c.checked).map((c) => c.value);

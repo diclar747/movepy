@@ -21,6 +21,7 @@ export interface Candidate {
   price_per_km: number;
   minimum_fare: number;
   pickup_fee: number;
+  price_per_km_by_pax: Record<string, number>;
   currency: string;
   women_only: boolean;
   gender: 'hombre' | 'mujer' | null;
@@ -72,7 +73,7 @@ export class DispatchService {
   }
 
   /** Búsqueda por proximidad con radios progresivos configurables (docs/03 paso 3). */
-  async candidates(point: LatLng, category: string, summoned = false, gender?: 'mujer' | 'hombre'): Promise<{ radiusM: number; candidates: (Candidate & { eta_s: number })[] }> {
+  async candidates(point: LatLng, category: string, summoned = false, gender?: 'mujer' | 'hombre', passengers = 1): Promise<{ radiusM: number; candidates: (Candidate & { eta_s: number })[] }> {
     const { stale, bg, req } = await this.params();
     const radii = await this.settings.get<number[]>('search_radii_m', [2000, 5000, 10000]);
     const limit = await this.settings.num('max_candidates', 10);
@@ -80,7 +81,7 @@ export class DispatchService {
       const rows = await this.db.many<Candidate>(
         `SELECT d.id AS driver_id, d.user_id AS driver_user_id, v.id AS vehicle_id, p.first_name, d.rating::float AS rating,
                 v.category, v.make, v.model, v.model_year, v.color, v.seats, v.air_conditioning, v.plate_number,
-                dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, dp.currency,
+                dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, dp.price_per_km_by_pax, dp.currency,
                 COALESCE(pref.women_only, false) AS women_only, p.gender,
                 ST_Distance(dl.position, ST_MakePoint($1, $2)::geography)::float AS distance_m,
                 COALESCE((SELECT array_agg(object_key ORDER BY sort_order) FROM vehicle_photos ph WHERE ph.vehicle_id = v.id), '{}') AS photos
@@ -94,15 +95,16 @@ export class DispatchService {
          WHERE v.category = $3 AND ST_DWithin(dl.position, ST_MakePoint($1, $2)::geography, $4)
            AND ${this.eligibleSql(5)}
            AND ($10::text IS NULL OR p.gender = $10)
+           AND COALESCE(v.seats, CASE WHEN v.category = 'moto' THEN 1 ELSE 4 END) >= $11
          ORDER BY distance_m LIMIT $9`,
-        [point.lng, point.lat, category, radiusM, stale, req.driver, req.vehicle, bg, limit, gender ?? null],
+        [point.lng, point.lat, category, radiusM, stale, req.driver, req.vehicle, bg, limit, gender ?? null, passengers],
       );
       if (rows.length) {
         return { radiusM, candidates: rows.map((r) => ({ ...r, eta_s: this.maps.pickupEta(r.distance_m, category) })) };
       }
     }
     // Solo desarrollo: sin conductores cerca, la flota demo acerca algunos bots y se reintenta una vez.
-    if (!summoned && (await this.demoFleet.summon(point, category))) return this.candidates(point, category, true, gender);
+    if (!summoned && (await this.demoFleet.summon(point, category))) return this.candidates(point, category, true, gender, passengers);
     return { radiusM: radii[radii.length - 1], candidates: [] };
   }
 

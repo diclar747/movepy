@@ -16,6 +16,7 @@ import { DispatchService } from './dispatch.service';
 import { LegalService } from './legal.controller';
 import { UploadsService } from './uploads.controller';
 import { VerificationService } from './verification.service';
+import { PaxLimits, ratePerKm } from './quotes.controller';
 
 class DriverRegisterDto { @IsOptional() @IsBoolean() womenOnly?: boolean; @IsOptional() @IsString() notes?: string }
 class VehicleDto {
@@ -39,6 +40,8 @@ class VehicleUpdateDto {
   @IsOptional() @IsString() color?: string;
   @IsOptional() @IsIn(['titular', 'autorizado']) ownership?: 'titular' | 'autorizado';
   @IsOptional() @IsString() @Length(2, 150) ownerName?: string;
+  /** Cuántos pasajeros lleva (sin contar al conductor). Moto: siempre 1. */
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60) seats?: number;
 }
 class DeclarationDto {
   /** Declaración de buen estado mecánico. */
@@ -61,6 +64,8 @@ class PricingDto {
   @Type(() => Number) @IsNumber() @Min(1) pricePerKm!: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minimumFare?: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) pickupFee?: number;
+  /** Precio por km para 2, 3, 4… personas: {"2":5000,"3":12000}. Un valor vacío o 0 la quita (se cobra la de 1 persona). */
+  @IsOptional() @IsObject() pricePerKmByPax?: Record<string, number | string | null>;
 }
 class AvailabilityDto {
   @IsBoolean() online!: boolean;
@@ -79,7 +84,11 @@ class NearbyQuery {
   @Type(() => Number) @IsLatitude() lat!: number;
   @Type(() => Number) @IsLongitude() lng!: number;
   @IsIn(['moto', 'auto', 'camioneta']) category!: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(8) passengers?: number;
 }
+
+/** Moto: 1 pasajero. Sin dato: 4 (auto). */
+const seatsOf = (v: { category: string; seats?: number | null }) => (v.category === 'moto' ? 1 : Number(v.seats) || 4);
 
 @Controller()
 export class DriversController {
@@ -142,7 +151,7 @@ export class DriversController {
   async me(@CurrentUser() user: AuthUser) {
     const driver = await this.myDriver(user);
     const vehicles = await this.db.many(
-      `SELECT v.*, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float FROM vehicles v
+      `SELECT v.*, dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, COALESCE(dp.price_per_km_by_pax, '{}'::jsonb) AS price_per_km_by_pax FROM vehicles v
        LEFT JOIN driver_pricing dp ON dp.vehicle_id = v.id WHERE v.driver_id = $1 ORDER BY v.created_at`, [driver.id],
     );
     const documents = await this.db.many(
@@ -153,7 +162,7 @@ export class DriversController {
     );
     const routeCols = `ST_Y(fq.origin::geometry) AS pickup_lat, ST_X(fq.origin::geometry) AS pickup_lng,
       ST_Y(fq.destination::geometry) AS dest_lat, ST_X(fq.destination::geometry) AS dest_lng, fq.distance_m::float, fq.duration_s,
-      b.fare_amount::float AS fare, b.currency, pp.first_name AS passenger_first_name`;
+      b.fare_amount::float AS fare, b.currency, b.passengers, pp.first_name AS passenger_first_name`;
     // Estado operativo para que la app retome tras recargar (docs/01: oferta con recogida, destino, importe y plazo).
     const pendingOffer = await this.db.one(
       `SELECT b.id AS booking_id, b.expires_at, GREATEST(1, round(EXTRACT(epoch FROM b.expires_at - b.offered_at)))::int AS ttl_s, ${routeCols}
@@ -179,6 +188,8 @@ export class DriversController {
       ...driver, profile, stats, vehicles, documents, location: location ?? null, pendingOffer: pendingOffer ?? null, activeTrip: activeTrip ?? null,
       pushReady: await this.pushReady(user.id), serverTime: new Date().toISOString(),
       offerTtlS: await this.settings.num('offer_ttl_s', 300),
+      pricingLimits: await this.settings.get('pricing_limits', {}),
+      pricingLimitsPax: await this.settings.get('pricing_limits_pax', {}),
     };
   }
 
@@ -192,7 +203,7 @@ export class DriversController {
     const v = await this.db.one(
       `INSERT INTO vehicles(driver_id, category, make, model, model_year, plate_number, color, seats, air_conditioning, ownership, owner_name)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [driver.id, dto.category, dto.make, dto.model, dto.modelYear, plate, dto.color ?? null, dto.seats, dto.airConditioning ?? false, dto.ownership ?? null, dto.ownerName ?? null],
+      [driver.id, dto.category, dto.make, dto.model, dto.modelYear, plate, dto.color ?? null, seatsOf(dto), dto.airConditioning ?? false, dto.ownership ?? null, dto.ownerName ?? null],
     );
     await this.audit.log({ actor: user.id, action: 'vehicle.create', entityType: 'vehicle', entityId: v.id, after: v });
     return v;
@@ -258,14 +269,25 @@ export class DriversController {
     if (plate && plate !== v.plate_number && (await this.db.one('SELECT 1 FROM vehicles WHERE plate_number = $1', [plate]))) {
       throw new ConflictException('Matrícula ya registrada');
     }
+    const seats = dto.seats === undefined ? null : seatsOf({ category: v.category, seats: dto.seats });
     const after = await this.db.one(
       `UPDATE vehicles SET plate_number = COALESCE($2, plate_number), make = COALESCE($3, make), model = COALESCE($4, model),
-         model_year = COALESCE($5, model_year), color = COALESCE($6, color), ownership = COALESCE($7, ownership), owner_name = COALESCE($8, owner_name)
+         model_year = COALESCE($5, model_year), color = COALESCE($6, color), ownership = COALESCE($7, ownership), owner_name = COALESCE($8, owner_name),
+         seats = COALESCE($9, seats)
        WHERE id = $1 RETURNING *`,
-      [id, plate ?? null, dto.make ?? null, dto.model ?? null, dto.modelYear ?? null, dto.color ?? null, dto.ownership ?? null, dto.ownerName ?? null],
+      [id, plate ?? null, dto.make ?? null, dto.model ?? null, dto.modelYear ?? null, dto.color ?? null, dto.ownership ?? null, dto.ownerName ?? null, seats],
     );
+    // Menos lugares: se quitan los precios de las cantidades que ya no entran.
+    if (seats !== null) {
+      await this.db.pool.query(
+        `UPDATE driver_pricing SET price_per_km_by_pax = COALESCE((SELECT jsonb_object_agg(k, val) FROM jsonb_each(price_per_km_by_pax) AS e(k, val) WHERE k::int <= $2), '{}'::jsonb)
+         WHERE vehicle_id = $1`, [id, seats],
+      );
+    }
     await this.audit.log({ actor: user.id, action: 'vehicle.update', entityType: 'vehicle', entityId: id, before: v, after: dto, ip: req.ip });
-    const relevant = ['plateNumber', 'make', 'model', 'modelYear', 'ownership', 'ownerName'].some((k) => (dto as any)[k] !== undefined);
+    // Más lugares que los aprobados: se revisa de nuevo (la cédula verde y las fotos lo tienen que respaldar).
+    const relevant = ['plateNumber', 'make', 'model', 'modelYear', 'ownership', 'ownerName'].some((k) => (dto as any)[k] !== undefined)
+      || (seats !== null && seats > seatsOf(v));
     if (relevant) await this.verification.requireReview(id, 'Cambio de datos relevantes del vehículo', user.id);
     return { ...after, status: relevant ? 'pending' : after.status };
   }
@@ -280,14 +302,35 @@ export class DriversController {
       throw new BadRequestException(`Tarifa por km fuera de límites (${limits.minPerKm}–${limits.maxPerKm} PYG)`);
     }
     if ((dto.pickupFee ?? 0) > limits.maxPickupFee) throw new BadRequestException(`Cargo de recogida máximo ${limits.maxPickupFee} PYG`);
+    // Precio por km según cuántas personas viajan (dentro de los topes por cantidad y de los lugares del vehículo).
+    let byPax: Record<string, number> | null = null;
+    if (dto.pricePerKmByPax) {
+      const paxLimits = (await this.settings.get<PaxLimits>('pricing_limits_pax', {}))[v.category] ?? {};
+      const seats = seatsOf(v);
+      byPax = {};
+      for (const [key, raw] of Object.entries(dto.pricePerKmByPax)) {
+        const n = Number(key);
+        if (!Number.isInteger(n) || n < 2) throw new BadRequestException(`Cantidad de personas inválida: ${key}`);
+        const price = raw === null || raw === '' ? 0 : Number(raw);
+        if (!Number.isFinite(price) || price < 0) throw new BadRequestException(`Precio inválido para ${n} personas`);
+        if (!price) continue; // vacío: se cobra la tarifa de 1 persona
+        if (n > seats) throw new BadRequestException(`Tu vehículo lleva ${seats} ${seats === 1 ? 'pasajero' : 'pasajeros'}: no podés poner precio para ${n} personas`);
+        const lim = paxLimits[String(n)];
+        if (!lim) throw new BadRequestException(`No se permiten viajes de ${n} personas en esta categoría`);
+        if (price < lim.minPerKm || price > lim.maxPerKm) {
+          throw new BadRequestException(`Tarifa por km para ${n} personas fuera de límites (${lim.minPerKm}–${lim.maxPerKm} PYG)`);
+        }
+        byPax[String(n)] = Math.round(price);
+      }
+    }
     return this.db.tx(async (db) => {
       const before = await this.db.one('SELECT * FROM driver_pricing WHERE vehicle_id = $1', [id], db);
       const after = await this.db.one(
-        `INSERT INTO driver_pricing(driver_id, vehicle_id, price_per_km, minimum_fare, pickup_fee) VALUES ($1,$2,$3,$4,$5)
+        `INSERT INTO driver_pricing(driver_id, vehicle_id, price_per_km, minimum_fare, pickup_fee, price_per_km_by_pax) VALUES ($1,$2,$3,$4,$5, COALESCE($6::jsonb, '{}'::jsonb))
          ON CONFLICT (vehicle_id) DO UPDATE SET price_per_km = EXCLUDED.price_per_km, minimum_fare = EXCLUDED.minimum_fare,
-           pickup_fee = EXCLUDED.pickup_fee, active = true, updated_at = now()
-         RETURNING vehicle_id, price_per_km::float, minimum_fare::float, pickup_fee::float, currency`,
-        [v.driver_id, id, dto.pricePerKm, dto.minimumFare ?? 0, dto.pickupFee ?? 0], db,
+           pickup_fee = EXCLUDED.pickup_fee, price_per_km_by_pax = COALESCE($6::jsonb, driver_pricing.price_per_km_by_pax), active = true, updated_at = now()
+         RETURNING vehicle_id, price_per_km::float, minimum_fare::float, pickup_fee::float, price_per_km_by_pax, currency`,
+        [v.driver_id, id, dto.pricePerKm, dto.minimumFare ?? 0, dto.pickupFee ?? 0, byPax ? JSON.stringify(byPax) : null], db,
       );
       // docs/05: auditoría de cambios de tarifa.
       await this.audit.log({ actor: user.id, action: 'pricing.update', entityType: 'vehicle', entityId: id, before, after, ip: req.ip }, db);
@@ -381,13 +424,13 @@ export class DriversController {
   /** Conductores disponibles cerca. No expone la posición exacta, solo distancia y ETA (docs/05). */
   @Get('drivers/nearby')
   async nearby(@Query() q: NearbyQuery) {
-    const { radiusM, candidates } = await this.dispatch.candidates({ lat: q.lat, lng: q.lng }, q.category);
+    const { radiusM, candidates } = await this.dispatch.candidates({ lat: q.lat, lng: q.lng }, q.category, false, undefined, q.passengers ?? 1);
     return {
       radiusM,
       drivers: candidates.map((c) => ({
         driverId: c.driver_id, firstName: c.first_name, rating: c.rating, category: c.category,
         vehicle: { make: c.make, model: c.model, year: c.model_year, color: c.color, airConditioning: c.air_conditioning, photos: c.photos },
-        pricePerKm: c.price_per_km, distanceM: Math.round(c.distance_m / 100) * 100, etaS: c.eta_s,
+        pricePerKm: ratePerKm(c, q.passengers ?? 1), seats: c.seats, distanceM: Math.round(c.distance_m / 100) * 100, etaS: c.eta_s,
       })),
     };
   }

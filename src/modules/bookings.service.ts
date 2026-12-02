@@ -73,7 +73,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
 
     const created = await this.db.tx(async (db) => {
       const quote = await this.db.one(
-        `SELECT id, pricing_snapshot, route_snapshot, expires_at > now() AS valid FROM fare_quotes WHERE id = $1 AND passenger_id = $2`, [dto.quoteId, user.id], db,
+        `SELECT id, pricing_snapshot, route_snapshot, passengers, expires_at > now() AS valid FROM fare_quotes WHERE id = $1 AND passenger_id = $2`, [dto.quoteId, user.id], db,
       );
       if (!quote) throw new NotFoundException('Cotización no encontrada');
       if (!quote.valid) throw new GoneException('Cotización vencida; solicite una nueva');
@@ -98,9 +98,9 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       // El link de WinSap necesita más tiempo que un pago inmediato (el pasajero escanea el QR o carga la tarjeta).
       const ttl = await this.settings.num('payment_ttl_s', 300) * (method === 'winsap' ? 2 : 1);
       const booking = await this.db.one(
-        `INSERT INTO bookings(quote_id, passenger_id, driver_id, vehicle_id, fare_amount, currency, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' seconds')::interval) RETURNING id`,
-        [quote.id, user.id, option.driverId, option.vehicleId, option.fare, option.currency, ttl], db,
+        `INSERT INTO bookings(quote_id, passenger_id, driver_id, vehicle_id, fare_amount, currency, expires_at, passengers)
+         VALUES ($1,$2,$3,$4,$5,$6, now() + ($7 || ' seconds')::interval, $8) RETURNING id`,
+        [quote.id, user.id, option.driverId, option.vehicleId, option.fare, option.currency, ttl, quote.passengers ?? 1], db,
       );
       const payment = await this.db.one(
         `INSERT INTO payments(booking_id, passenger_id, provider, method, amount, currency, idempotency_key) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
@@ -113,6 +113,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
       );
       await this.legal.recordTripConfirmation(db, user.id, booking.id, {
         quoteId: quote.id, fare: option.fare, currency: option.currency, paymentMethod: method,
+        passengers: quote.passengers ?? 1, pricePerKm: option.pricePerKm,
         driver: { id: option.driverId, firstName: v?.first_name, rating: option.driver?.rating ?? null },
         vehicle: { id: option.vehicleId, category: v?.category, make: v?.make, model: v?.model, color: v?.color, plate: v?.plate_number },
         route: quote.route_snapshot ? { distanceM: quote.route_snapshot.distanceM, durationS: quote.route_snapshot.durationS, origin: quote.route_snapshot.origin, destination: quote.route_snapshot.destination } : null,
@@ -172,7 +173,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
         );
         const quote = await this.db.one(
           `SELECT ST_Y(origin::geometry) AS olat, ST_X(origin::geometry) AS olng, ST_Y(destination::geometry) AS dlat, ST_X(destination::geometry) AS dlng,
-                  distance_m::float, duration_s, (SELECT first_name FROM user_profiles WHERE user_id = $2) AS passenger_first_name
+                  distance_m::float, duration_s, passengers, (SELECT first_name FROM user_profiles WHERE user_id = $2) AS passenger_first_name
            FROM fare_quotes WHERE id = $1`, [b.quote_id, b.passenger_id], db,
         );
         // Se emite tras el COMMIT: si el conductor consulta /drivers/me al recibirla, la oferta ya es visible.
@@ -183,7 +184,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
             bookingId: b.id, fare: Number(b.fare_amount), currency: b.currency, expiresAt: offer.expires_at, offerTtlS: offerTtl,
             serverTime: new Date().toISOString(), passengerFirstName: quote.passenger_first_name,
             pickup: { lat: quote.olat, lng: quote.olng }, destination: { lat: quote.dlat, lng: quote.dlng },
-            distanceM: quote.distance_m, durationS: quote.duration_s,
+            distanceM: quote.distance_m, durationS: quote.duration_s, passengers: quote.passengers ?? 1,
           });
         });
       } else {
@@ -280,7 +281,7 @@ export class BookingsService implements OnModuleInit, OnModuleDestroy {
 
   async view(user: AuthUser, bookingId: string) {
     const b = await this.db.one(
-      `SELECT b.id, b.status, b.quote_id, b.driver_id, b.vehicle_id, b.fare_amount::float, b.currency, b.offered_at, b.expires_at,
+      `SELECT b.id, b.status, b.quote_id, b.driver_id, b.vehicle_id, b.fare_amount::float, b.currency, b.offered_at, b.expires_at, b.passengers,
               b.passenger_id, d.user_id AS driver_user_id, p.id AS payment_id, p.status AS payment_status, p.refunded_amount::float,
               t.id AS trip_id, t.status AS trip_status, t.final_fare::float, t.start_pin,
               p.provider_reference, p.payment_url, p.provider AS payment_provider, p.refund_destination, dp.first_name AS driver_first_name, dp.last_name AS driver_last_name, d.rating::float AS driver_rating,

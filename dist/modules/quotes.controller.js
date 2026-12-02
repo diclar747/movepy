@@ -13,7 +13,9 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.QuotesController = void 0;
+exports.ratePerKm = ratePerKm;
 exports.computeFare = computeFare;
+exports.maxPassengers = maxPassengers;
 const common_1 = require("@nestjs/common");
 const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
@@ -54,9 +56,24 @@ __decorate([
     (0, class_validator_1.IsIn)(['mujer', 'hombre']),
     __metadata("design:type", String)
 ], QuoteDto.prototype, "driverGender", void 0);
-function computeFare(distanceM, p) {
-    const raw = p.pickup_fee + (distanceM / 1000) * p.price_per_km;
-    return Math.ceil(Math.max(raw, p.minimum_fare) / 100) * 100;
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(8),
+    __metadata("design:type", Number)
+], QuoteDto.prototype, "passengers", void 0);
+function ratePerKm(p, passengers = 1) {
+    const byPax = passengers > 1 ? Number(p.price_per_km_by_pax?.[String(passengers)]) : NaN;
+    return byPax > 0 ? byPax : Number(p.price_per_km);
+}
+function computeFare(distanceM, p, passengers = 1) {
+    const raw = Number(p.pickup_fee) + (distanceM / 1000) * ratePerKm(p, passengers);
+    return Math.ceil(Math.max(raw, Number(p.minimum_fare)) / 100) * 100;
+}
+function maxPassengers(limits, category) {
+    return Math.max(1, ...Object.keys(limits?.[category] ?? {}).map(Number).filter((n) => n > 0));
 }
 let QuotesController = class QuotesController {
     constructor(db, maps, dispatch, settings, legal) {
@@ -71,15 +88,23 @@ let QuotesController = class QuotesController {
         const enabled = await this.settings.get('enabled_categories');
         if (!enabled.includes(dto.category))
             return { options: [], reason: 'Categoría no habilitada' };
+        const passengers = dto.passengers ?? 1;
+        const max = maxPassengers(await this.settings.get('pricing_limits_pax', {}), dto.category);
+        if (passengers > max) {
+            throw new common_1.BadRequestException(dto.category === 'moto'
+                ? 'En moto viaja 1 persona. Para más personas elegí Auto.'
+                : `En ${dto.category} pueden viajar hasta ${max} personas.`);
+        }
         const route = await this.maps.route(dto.origin, dto.destination, dto.category);
-        const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category, false, dto.driverGender);
+        const { radiusM, candidates } = await this.dispatch.candidates(dto.origin, dto.category, false, dto.driverGender, passengers);
         const options = candidates.map((c) => ({
             optionId: c.vehicle_id,
             driverId: c.driver_id,
             vehicleId: c.vehicle_id,
-            fare: computeFare(route.distanceM, c),
+            fare: computeFare(route.distanceM, c, passengers),
             currency: c.currency,
-            pricePerKm: c.price_per_km,
+            pricePerKm: ratePerKm(c, passengers),
+            passengers,
             minimumFare: c.minimum_fare,
             pickupFee: c.pickup_fee,
             pickupEtaS: c.eta_s,
@@ -88,20 +113,22 @@ let QuotesController = class QuotesController {
             vehicle: { category: c.category, make: c.make, model: c.model, year: c.model_year, color: c.color, plate: c.plate_number, seats: c.seats, airConditioning: c.air_conditioning, photos: c.photos },
         }));
         const ttl = await this.settings.num('quote_ttl_s', 300);
-        const quote = await this.db.one(`INSERT INTO fare_quotes(passenger_id, vehicle_category, origin, destination, distance_m, duration_s, route_snapshot, fare_amount, pricing_snapshot, expires_at)
-       VALUES ($1,$2, ST_MakePoint($3,$4)::geography, ST_MakePoint($5,$6)::geography, $7,$8,$9,$10,$11, now() + ($12 || ' seconds')::interval)
+        const quote = await this.db.one(`INSERT INTO fare_quotes(passenger_id, vehicle_category, origin, destination, distance_m, duration_s, route_snapshot, fare_amount, pricing_snapshot, expires_at, passengers)
+       VALUES ($1,$2, ST_MakePoint($3,$4)::geography, ST_MakePoint($5,$6)::geography, $7,$8,$9,$10,$11, now() + ($12 || ' seconds')::interval, $13)
        RETURNING id, expires_at`, [
             user.id, dto.category, dto.origin.lng, dto.origin.lat, dto.destination.lng, dto.destination.lat,
             route.distanceM, route.durationS, JSON.stringify({ ...route, origin: dto.origin, destination: dto.destination }),
             options.length ? Math.min(...options.map((o) => o.fare)) : 0,
-            JSON.stringify({ searchRadiusM: radiusM, options }), ttl,
+            JSON.stringify({ searchRadiusM: radiusM, passengers, options }), ttl, passengers,
         ]);
         return {
             quoteId: quote.id,
             expiresAt: quote.expires_at,
             route: { distanceM: route.distanceM, durationS: route.durationS, provider: route.provider, geometry: route.geometry },
             searchRadiusM: radiusM,
+            passengers,
             options,
+            ...(options.length ? {} : { reason: passengers > 1 ? `No hay vehículos para ${passengers} personas cerca. Probá de nuevo en unos minutos.` : undefined }),
         };
     }
 };

@@ -51,6 +51,14 @@ __decorate([
     (0, class_validator_1.IsIn)(['auto', 'moto']),
     __metadata("design:type", String)
 ], EstimateQuery.prototype, "category", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(8),
+    __metadata("design:type", Number)
+], EstimateQuery.prototype, "pax", void 0);
 class LeadDto {
 }
 __decorate([
@@ -121,20 +129,26 @@ let PublicController = class PublicController {
         const commission = await this.settings.num('commission_percent', 12.5);
         const payoutMin = await this.settings.num('payout_min', 50000);
         const limits = await this.settings.get('pricing_limits', {});
-        return { ...s, commissionPercent: commission, driverPercent: 100 - commission, payoutMin, pricingLimits: limits, currency: 'PYG' };
+        const limitsPax = await this.settings.get('pricing_limits_pax', {});
+        return { ...s, commissionPercent: commission, driverPercent: 100 - commission, payoutMin, pricingLimits: limits, pricingLimitsPax: limitsPax, currency: 'PYG' };
     }
     placesList() { return this.places.popular(undefined, 80).map(({ id, name, secondary, category, lat, lng }) => ({ id, name, secondary, category, lat, lng })); }
     async estimate(q) {
+        const pax = q.pax ?? 1;
+        if (pax > (0, quotes_controller_1.maxPassengers)(await this.settings.get('pricing_limits_pax', {}), q.category)) {
+            throw new common_1.BadRequestException(q.category === 'moto' ? 'En moto viaja 1 persona' : `Hasta ${(0, quotes_controller_1.maxPassengers)(await this.settings.get('pricing_limits_pax', {}), q.category)} personas por auto`);
+        }
         const route = await this.maps.route({ lat: q.oLat, lng: q.oLng }, { lat: q.dLat, lng: q.dLng }, q.category);
         if (route.distanceM > 300_000)
             throw new common_1.BadRequestException('Elegí un recorrido dentro de la ciudad');
-        const pricing = await this.db.many(`SELECT dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float FROM driver_pricing dp
+        const pricing = await this.db.many(`SELECT dp.price_per_km::float, dp.minimum_fare::float, dp.pickup_fee::float, dp.price_per_km_by_pax FROM driver_pricing dp
        JOIN vehicles v ON v.id = dp.vehicle_id JOIN drivers d ON d.id = dp.driver_id
-       WHERE dp.active AND v.status = 'approved' AND d.status = 'approved' AND v.category = $1`, [q.category]);
-        const fares = pricing.map((p) => (0, quotes_controller_1.computeFare)(route.distanceM, p));
+       WHERE dp.active AND v.status = 'approved' AND d.status = 'approved' AND v.category = $1
+         AND COALESCE(v.seats, CASE WHEN v.category = 'moto' THEN 1 ELSE 4 END) >= $2`, [q.category, pax]);
+        const fares = pricing.map((p) => (0, quotes_controller_1.computeFare)(route.distanceM, p, pax));
         return {
             distanceM: route.distanceM, durationS: route.durationS, provider: route.provider, geometry: route.geometry,
-            fareMin: fares.length ? Math.min(...fares) : null, fareMax: fares.length ? Math.max(...fares) : null, drivers: fares.length, currency: 'PYG',
+            fareMin: fares.length ? Math.min(...fares) : null, fareMax: fares.length ? Math.max(...fares) : null, drivers: fares.length, passengers: pax, currency: 'PYG',
         };
     }
     async lead(dto, req) {

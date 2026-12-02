@@ -97,9 +97,10 @@ exports.PUSH_FOR_EVENT = {
     'booking.offered': (d) => {
         const leftS = d.expiresAt ? Math.round((new Date(d.expiresAt).getTime() - Date.now()) / 1000) : Number(d.offerTtlS) || 300;
         const km = Number(d.distanceM) > 0 ? ` · viaje de ${(Number(d.distanceM) / 1000).toFixed(1).replace('.', ',')} km` : '';
+        const pax = Number(d.passengers) > 1 ? ` · ${d.passengers} personas` : '';
         const plazo = leftS >= 90 ? `${Math.round(leftS / 60)} min` : `${Math.max(leftS, 1)} s`;
         return {
-            title: '🚗 Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'} · ${gs(d.fare)}${km}. Tocá para ver y aceptar (tenés ${plazo}).`,
+            title: '🚗 Nueva solicitud de viaje', body: `${d.passengerFirstName ?? 'Un pasajero'}${pax} · ${gs(d.fare)}${km}. Tocá para ver y aceptar (tenés ${plazo}).`,
             url: '/conductor/', tag: `offer-${d.bookingId}`, requireInteraction: true, ttlS: leftS, expiresAt: d.expiresAt,
         };
     },

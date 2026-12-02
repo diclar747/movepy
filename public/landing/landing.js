@@ -33,7 +33,7 @@ get('/public/stats').then((s) => {
 
 // ---------- cotizador ----------
 const qFrom = $('#qFrom'), qTo = $('#qTo');
-let category = 'auto', places = [];
+let category = 'auto', places = [], pax = 1;
 const DEFAULT_FROM = 'Panteón de los Héroes', DEFAULT_TO = 'Shopping del Sol';
 
 get('/public/places').then((list) => {
@@ -45,11 +45,15 @@ get('/public/places').then((list) => {
   estimate();
 }).catch(() => { $('#qMeta').textContent = 'No pudimos cargar los lugares'; });
 
+const setPax = (n) => { pax = n; $$('#qPax [data-pax]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.pax === n))); };
 $$('.seg [data-cat]').forEach((b) => b.addEventListener('click', () => {
   category = b.dataset.cat;
   $$('.seg [data-cat]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  $('#qPax').hidden = category === 'moto';
   estimate();
 }));
+// ¿Cuántos viajan? En moto viaja 1: elegir 2 o más pasa a Auto.
+$$('#qPax [data-pax]').forEach((b) => b.addEventListener('click', () => { setPax(+b.dataset.pax); estimate(); }));
 qFrom.addEventListener('change', estimate);
 qTo.addEventListener('change', estimate);
 $('#quote').addEventListener('submit', (e) => e.preventDefault());
@@ -62,13 +66,14 @@ async function estimate() {
   const my = ++seq;
   $('#qResult').style.opacity = '.55';
   try {
-    const r = await get(`/public/estimate?oLat=${a.lat}&oLng=${a.lng}&dLat=${b.lat}&dLng=${b.lng}&category=${category}`);
+    const r = await get(`/public/estimate?oLat=${a.lat}&oLng=${a.lng}&dLat=${b.lat}&dLng=${b.lng}&category=${category}&pax=${category === 'moto' ? 1 : pax}`);
     if (my !== seq) return;
     const km = (r.distanceM / 1000).toLocaleString('es-PY', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const min = Math.max(1, Math.round(r.durationS / 60));
     $('#qPrice').textContent = r.fareMin == null ? 'Sin conductores hoy'
       : r.fareMin === r.fareMax ? gs(r.fareMin) : `${gs(r.fareMin)} – ${nf.format(r.fareMax)}`;
-    $('#qMeta').textContent = `${km} km · ${min} min · ${r.drivers} ${r.drivers === 1 ? 'conductor' : 'conductores'}`;
+    const who = category !== 'moto' && pax > 1 ? `${pax} personas · ` : '';
+    $('#qMeta').textContent = `${km} km · ${min} min · ${who}${r.drivers} ${r.drivers === 1 ? 'conductor' : 'conductores'}`;
     drawRoute(r.geometry?.length ? r.geometry : [[a.lat, a.lng], [b.lat, b.lng]]);
   } catch {
     if (my === seq) { $('#qPrice').textContent = 'No pudimos calcular'; $('#qMeta').textContent = 'Probá de nuevo en un momento'; }

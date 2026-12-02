@@ -258,6 +258,44 @@ async function main() {
   check('Cada conductor cotiza con su propia tarifa', opt1?.fare !== opt3?.fare, { d1: opt1?.fare, d3: opt3?.fare });
   check('Opción incluye ETA, calificación, vehículo y fotos', opt1?.pickupEtaS > 0 && opt1?.vehicle?.photos !== undefined && 'rating' in opt1.driver, opt1);
 
+  title('3b. Cantidad de pasajeros y tarifa por cantidad de personas');
+  const basePrice = { pricePerKm: 4000, minimumFare: 15000, pickupFee: 3000 };
+  const paxHigh = await api('PUT', `/vehicles/${driver1.vehicleId}/pricing`, { ...basePrice, pricePerKmByPax: { 2: 30000 } }, driver1.accessToken);
+  check('Precio para 2 personas por encima del tope → 400', paxHigh.status === 400, short(paxHigh));
+  const paxSeats = await api('PUT', `/vehicles/${driver1.vehicleId}/pricing`, { ...basePrice, pricePerKmByPax: { 5: 9000 } }, driver1.accessToken);
+  check('Precio para más personas que los lugares del vehículo → 400', paxSeats.status === 400, short(paxSeats));
+  const paxOk = await api('PUT', `/vehicles/${driver1.vehicleId}/pricing`, { ...basePrice, pricePerKmByPax: { 2: 5000, 3: 12000, 4: 15000 } }, driver1.accessToken);
+  check('Precios por cantidad de personas guardados', paxOk.status === 200 && paxOk.body.price_per_km_by_pax?.['3'] === 12000 && paxOk.body.price_per_km === 4000, short(paxOk));
+  const keepPax = await api('PUT', `/vehicles/${driver1.vehicleId}/pricing`, basePrice, driver1.accessToken);
+  check('Cambiar solo la tarifa base conserva los precios por cantidad', keepPax.body?.price_per_km_by_pax?.['4'] === 15000, short(keepPax));
+  const d3Seats = await api('PATCH', `/vehicles/${driver3.vehicleId}`, { seats: 2 }, driver3.accessToken);
+  check('Bajar los lugares del vehículo no lo manda a revisión', d3Seats.status === 200 && d3Seats.body.seats === 2 && d3Seats.body.status === 'approved', short(d3Seats));
+  const motoSeats = await api('PATCH', `/vehicles/${driver2.vehicleId}`, { seats: 3 }, driver2.accessToken);
+  check('Moto siempre lleva 1 pasajero', motoSeats.status === 200 && motoSeats.body.seats === 1, short(motoSeats));
+  const q3 = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'auto', passengers: 3 }, pA.accessToken);
+  const o3d1 = q3.body.options?.find((o) => o.driverId === driver1.driverId);
+  const exp3 = Math.ceil(Math.max(3000 + (q3.body.route?.distanceM / 1000) * 12000, 15000) / 100) * 100;
+  check('3 personas: se cobra la tarifa por km para 3', o3d1?.fare === exp3 && o3d1.pricePerKm === 12000 && o3d1.passengers === 3 && q3.body.passengers === 3, { fare: o3d1?.fare, exp3 });
+  check('3 personas: un auto de 2 lugares no aparece', q3.body.options?.length >= 1 && !q3.body.options.some((o) => o.driverId === driver3.driverId), q3.body.options?.map((o) => o.driver.firstName));
+  const q2 = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'auto', passengers: 2 }, pA.accessToken);
+  const o2d3 = q2.body.options?.find((o) => o.driverId === driver3.driverId);
+  const o2d1 = q2.body.options?.find((o) => o.driverId === driver1.driverId);
+  const exp2d3 = Math.ceil(Math.max(2000 + (q2.body.route?.distanceM / 1000) * 3500, 12000) / 100) * 100;
+  check('Sin precio para 2 personas se cobra la tarifa de 1', o2d3?.fare === exp2d3 && o2d3.pricePerKm === 3500, { fare: o2d3?.fare, exp2d3 });
+  check('2 personas: cada conductor con su tarifa para 2', o2d1?.pricePerKm === 5000, short(o2d1));
+  const qMoto2 = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'moto', passengers: 2 }, pA.accessToken);
+  check('Moto para 2 personas → 400', qMoto2.status === 400, short(qMoto2));
+  const qAuto5 = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'auto', passengers: 5 }, pA.accessToken);
+  check('Más personas que el máximo de la categoría → 400', qAuto5.status === 400, short(qAuto5));
+  const est3 = await api('GET', `/public/estimate?oLat=${ORIGIN.lat}&oLng=${ORIGIN.lng}&dLat=${DEST.lat}&dLng=${DEST.lng}&category=auto&pax=3`);
+  check('Estimador público por cantidad de personas', est3.status === 200 && est3.body.passengers === 3 && est3.body.drivers >= 1 && est3.body.fareMax >= exp3, short(est3));
+  const statsPax = await api('GET', '/public/stats');
+  check('Topes por cantidad publicados para la landing', statsPax.body.pricingLimitsPax?.auto?.['4']?.maxPerKm > 0, short(statsPax));
+  const badLimits = await api('PUT', '/admin/settings/pricing_limits_pax', { value: { auto: { 2: { minPerKm: 9000, maxPerKm: 3000 } } } }, admin.accessToken);
+  check('Topes por cantidad inválidos → 400', badLimits.status === 400, short(badLimits));
+  const meD1 = await api('GET', '/drivers/me', undefined, driver1.accessToken);
+  check('El conductor ve sus precios por cantidad y los topes', meD1.body.vehicles?.[0]?.price_per_km_by_pax?.['2'] === 5000 && meD1.body.pricingLimitsPax?.auto, short(meD1.body.pricingLimitsPax));
+
   title('4. Flujo feliz: pago → solicitud → viaje → cierre (docs/03, docs/04)');
   const wsA = connect(pA.accessToken, 'pasajeroA');
   const wsD1 = connect(driver1.accessToken, 'conductor1');
@@ -289,7 +327,7 @@ async function main() {
   const escrowDelta = (await escrowCredits()) - escrowBefore;
   check('Doble webhook no duplica el asiento contable', escrowDelta === opt1.fare, { escrowDelta, fare: opt1.fare });
   const offered = await wsD1.waitFor('booking.offered', (d) => d.bookingId === b1.body.id);
-  check('Conductor recibe booking.offered con recogida, destino, importe y vencimiento', offered && offered.fare === opt1.fare && offered.pickup && offered.expiresAt, offered);
+  check('Conductor recibe booking.offered con recogida, destino, importe y vencimiento', offered && offered.fare === opt1.fare && offered.pickup && offered.expiresAt && offered.passengers === 1, offered);
   check('Pasajero recibe payment.confirmed y booking.created', (await wsA.waitFor('payment.confirmed')) && (await wsA.waitFor('booking.created')));
   const wrongDriver = await api('POST', `/bookings/${b1.body.id}/accept`, undefined, driver3.accessToken);
   check('Otro conductor no puede aceptar la solicitud → 403', wrongDriver.status === 403, short(wrongDriver));
@@ -535,7 +573,7 @@ async function main() {
   if (bgOpt) {
     const bgBook = await bookAndPay(pB, qBg.body, bgOpt.optionId);
     const bgMe = await api('GET', '/drivers/me', undefined, driver1.accessToken);
-    check('La solicitud le llega en segundo plano y queda pendiente al abrir la app', bgMe.body.pendingOffer?.booking_id === bgBook.booking.body.id && bgMe.body.pendingOffer.ttl_s >= 1, short(bgMe.body.pendingOffer));
+    check('La solicitud le llega en segundo plano y queda pendiente al abrir la app', bgMe.body.pendingOffer?.booking_id === bgBook.booking.body.id && bgMe.body.pendingOffer.ttl_s >= 1 && bgMe.body.pendingOffer.passengers === 1, short(bgMe.body.pendingOffer));
     await api('POST', `/bookings/${bgBook.booking.body.id}/cancel`, {}, pB.accessToken);
   }
   await api('POST', '/dev/simulate', { action: 'stale-location', id: driver1.driverId }, admin.accessToken);
@@ -587,7 +625,7 @@ async function main() {
   check('Admin aprueba y el saldo se acredita', apTop.body?.status === 'approved' && apTop.body.balance === 60000, short(apTop));
   const twice = await api('POST', `/admin/topups/${top1.body.id}/approve`, {}, admin.accessToken);
   check('Una recarga no se acredita dos veces → 409', twice.status === 409, short(twice));
-  const qW = await quoteFor(pB);
+  const qW = await api('POST', '/quotes', { origin: ORIGIN, destination: DEST, category: 'auto', passengers: 2 }, pB.accessToken);
   const oW = qW.body.options.find((o) => o.driverId === driver1.driverId);
   const noC = await api('POST', '/bookings', { quoteId: qW.body.quoteId, optionId: oW.optionId, idempotencyKey: `idem-${run}-noC`, acceptTripTerms: false }, pB.accessToken);
   check('Aceptación C: sin marcar la casilla del viaje → 428', noC.status === 428 && noC.body.code === 'TRIP_CONFIRMATION_REQUIRED', short(noC));
@@ -604,6 +642,7 @@ async function main() {
   const accs = await api('GET', `/admin/legal/acceptances?document=trip_confirmation&limit=50`, undefined, admin.accessToken);
   const ev = accs.body.find((a) => a.booking_id === bw.body.id);
   check('Evidencia C guardada: conductor, vehículo, precio y versión', ev && ev.version === '1.1' && ev.evidence?.fare === oW.fare && ev.evidence?.vehicle?.plate && ev.document_hash?.length === 64, ev);
+  check('Reserva para 2 personas: la cantidad queda en la reserva y en la evidencia', bwView.body.passengers === 2 && ev?.evidence?.passengers === 2, { view: bwView.body.passengers, ev: ev?.evidence?.passengers });
 
   title('13. Verificación de vehículos: expediente, observación y suspensión');
   const ds = await api('GET', `/vehicles/${driver1.vehicleId}/dossier`, undefined, driver1.accessToken);
